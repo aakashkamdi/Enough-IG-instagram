@@ -1,0 +1,51 @@
+// Daily limit, topics, hashtag count, backup. Run: npm i playwright && node features.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { ctx, done, extraRequests, go, isBlocked, page, pass, picture, shot } from './setup.mjs';
+
+await go('/accounts/onetap/?as=111'); await page.getByTitle('@maker.one, current account').waitFor();
+const [worker] = ctx.serviceWorkers();
+const stored = key => worker.evaluate(async k => (await chrome.storage.local.get(k))[k], key);
+
+await go('/'); await page.getByLabel('Favourites time limit').selectOption('5');
+await page.waitForTimeout(300); assert.equal(await stored('limit'), 5);
+await go('/?variant=favorites'); await page.getByText('Only your Favourites · 5 min left today').waitFor(); await page.locator('#fav').waitFor({ state: 'visible' });
+await worker.evaluate(() => chrome.storage.local.set({ spent: { day: new Date().toDateString(), seconds: 296 } }));
+await page.getByText('That’s enough Favourites for today').waitFor({ timeout: 8000 }); await isBlocked(true); assert.equal(await page.locator('#fav').isVisible(), false);
+await page.reload(); await page.getByText('That’s enough Favourites for today').waitFor(); await shot('limit');
+await worker.evaluate(() => chrome.storage.local.set({ spent: { day: 'yesterday', seconds: 300 } }));
+await page.reload(); await page.locator('#fav').waitFor({ state: 'visible' }); pass('Favourites close when the daily limit is used up, and return the next day');
+await go('/'); await page.getByLabel('Favourites time limit').selectOption('0');
+await page.waitForTimeout(300); await go('/?variant=favorites'); await page.getByText('Only your Favourites', { exact: true }).waitFor(); pass('no limit means no countdown');
+
+await go('/explore/search/keyword/?q=Pottery'); await page.getByRole('button', { name: 'Keep Pottery as a topic' }).click();
+await page.getByRole('button', { name: 'Pottery', exact: true }).waitFor(); await go('/explore/'); await page.getByRole('button', { name: 'Pottery', exact: true }).waitFor();
+await go('/explore/search/keyword/?q=running'); await page.getByRole('button', { name: 'Remove running from topics' }).click();
+await page.getByRole('button', { name: 'Running', exact: true }).waitFor({ state: 'detached' }); pass('topics can be kept and removed');
+
+await go('/'); await page.getByRole('button', { name: 'New post' }).click();
+await page.locator('.panel input[type=file]').setInputFiles(picture('a.png', 400, 300, 'teal')); await page.locator('.thumbs img').waitFor();
+await page.getByLabel('Caption', { exact: true }).fill('Kiln day #clay #pots'); await page.getByText('20 of 2,200 · 2 hashtags').waitFor(); pass('hashtags are counted');
+await page.getByRole('button', { name: 'Save this text for next time' }).click(); await page.getByRole('button', { name: /^Delete saved text/ }).waitFor();
+await page.getByRole('button', { name: 'Save draft' }).click(); await page.locator('.pick', { hasText: 'Kiln day' }).waitFor();
+await worker.evaluate(() => chrome.storage.local.set({ people: [{ name: 'bad.person', done: { 111: 'Blocked' } }] })); await page.reload();
+
+const saving = page.waitForEvent('download'); await page.getByRole('button', { name: 'Save a backup file' }).click();
+const text = fs.readFileSync(await (await saving).path(), 'utf8'), backup = JSON.parse(text);
+assert.deepEqual([backup.drafts.length, backup.drafts[0].media.length, backup.templates, backup.people[0].name], [1, 1, ['Kiln day #clay #pots'], 'bad.person']);
+assert.doesNotMatch(text, /tok|sessionid|cookies/); await shot('backup'); pass('a backup has the drafts and no logins');
+
+const restore = async content => { await page.getByLabel('Backup file').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(content) }); };
+await restore('{"nope":1}'); await page.getByText('That file isn’t an Enough backup').waitFor();
+const id = backup.drafts[0].id;
+await page.reload(); await restore(JSON.stringify({ ...backup, drafts: [{ ...backup.drafts[0], caption: 'older copy' }] })); await page.getByText('Backup restored').waitFor();
+assert.equal((await stored('drafts'))[id].caption, 'Kiln day #clay #pots'); pass('restoring never replaces a draft you already have');
+
+await worker.evaluate(id => chrome.storage.local.remove(['drafts', 'draft:' + id, 'templates', 'topics', 'people']), id); await page.reload();
+const nasty = { id: 'nasty', account: '111', caption: 'Nasty', ratio: 'constructor', thumb: 'https://evil.example/x.png', media: [{ src: 'https://evil.example/x.png', w: 1, h: 1 }, { src: 'data:image/jpeg;base64,%%', w: 1, h: 1 }] };
+await restore(JSON.stringify({ ...backup, drafts: [...backup.drafts, nasty, { id: '../x' }, null], people: [...backup.people, { name: 'no/pe' }, null] })); await page.getByText('Backup restored').waitFor();
+assert.deepEqual(Object.keys(await stored('drafts')).sort(), [id, 'nasty'].sort()); assert.ok(!JSON.stringify(await stored('draft:nasty')).includes('evil')); assert.equal((await stored('draft:nasty')).ratio, 'Original');
+assert.deepEqual(await stored('people'), [{ name: 'bad.person', done: { 111: 'Blocked' } }]); assert.ok((await stored('topics')).includes('Pottery')); assert.deepEqual(await stored('templates'), backup.templates);
+await page.locator('.pick', { hasText: 'Kiln day' }).click(); await page.locator('.thumbs img').waitFor(); pass('a backup restores fully, and bad entries are dropped');
+assert.deepEqual(extraRequests, []); pass('no requests of its own to Instagram');
+await done();

@@ -1,0 +1,401 @@
+// Pages needed to log in, post, reply and manage your account. Everything else is blocked unless it is yours.
+const ALLOWED = new Set(['accounts', 'ad_center', 'ad_tools', 'api', 'archive', 'auth_platform', 'challenge',
+  'consent', 'create', 'direct', 'insights', 'legal', 'notifications', 'oauth', 'privacy',
+  'professional_dashboard', 'settings', 'two_factor', 'your_activity']);
+
+const html = document.documentElement;
+const mine = new Set(JSON.parse(sessionStorage.outboxMine || '[]')); // posts and highlights opened from your own grid
+let state = null, blocked = true, favourites = false, empty = false, note = '';
+let posting = null; // posting: Instagram's upload window is open on top of a hidden page
+
+const ask = message => chrome.runtime.sendMessage(message).catch(() => null);
+const account = () => state?.accounts.find(a => a.id === state.active);
+const path = () => location.pathname.split('/').filter(Boolean);
+
+function isAllowed() {
+  if (!state) return false;
+  const [first, second, third] = path(), me = account()?.name;
+  if (!first) return !state.active; // logged out, the home page is the login form
+  if (ALLOWED.has(first)) return true;
+  if (!me) return false;
+  if (first.toLowerCase() === me) return second !== 'saved';
+  if (first === 'stories') return second === me || (second === 'highlights' && mine.has(third));
+  // Collaborations on your grid open under the other person's name.
+  return ((first === 'p' || first === 'reel') && mine.has(second)) || ((second === 'p' || second === 'reel') && mine.has(third));
+}
+
+// The one feed that gets through: Instagram's own list of accounts you picked as Favourites.
+const wantsFavourites = () => Boolean(state?.active) && !path().length && new URLSearchParams(location.search).get('variant') === 'favorites';
+const timeUp = () => state?.left === 0;
+const isFavourites = () => wantsFavourites() && !timeUp();
+const barText = () => 'Only your Favourites' + (state.limit ? ` · ${Math.ceil(state.left / 60)} min left today` : '');
+
+// Counts only while Favourites is on screen. Updates the text in place, so nothing you are using loses focus.
+const TICK = 5;
+setInterval(async () => {
+  if (!favourites || document.hidden) return;
+  const next = await ask({ do: 'spend', seconds: TICK });
+  if (!next) return;
+  state = next;
+  if (timeUp()) return gate();
+  const text = root.querySelector('.bar span');
+  if (text && favourites) text.textContent = barText();
+}, TICK * 1000);
+
+function mark() {
+  for (const [name, on] of [['data-outbox-blocked', blocked], ['data-outbox-favourites', favourites], ['data-outbox-posting', Boolean(posting)]]) {
+    if (html.hasAttribute(name) !== on) html.toggleAttribute(name, on);
+  }
+}
+
+// Posts stay hidden until checked. A Follow button or an ad label means Instagram slipped in someone you didn't pick.
+// shortcut: reads English labels, add other languages if the Instagram UI isn't in English
+function checkPosts() {
+  if (!favourites) return;
+  for (const post of document.querySelectorAll('article')) {
+    const stranger = [...post.querySelectorAll('button, [role=button], span, a')]
+      .some(x => /^(Follow|Sponsored|Ad|Suggested for you)$/.test(x.textContent.trim()));
+    post.toggleAttribute('data-outbox-ok', !stranger && !mentions(post.textContent));
+  }
+  if (empty && document.querySelector('article[data-outbox-ok]')) { empty = false; render(); }
+}
+new MutationObserver(checkPosts).observe(document, { childList: true, characterData: true, subtree: true });
+
+function gate() {
+  const was = favourites;
+  favourites = isFavourites();
+  blocked = !favourites && !posting && !isAllowed();
+  mark();
+  if (!favourites) empty = false;
+  else if (!was) {
+    checkPosts();
+    setTimeout(() => { empty = favourites && !document.querySelector('article[data-outbox-ok]'); render(); }, 8000);
+  }
+  if (blocked) document.querySelectorAll('video, audio').forEach(m => m.pause());
+  if (state) hidePeople();
+  render();
+}
+
+// Remember your own posts as you open them, since /p/… addresses don't say whose they are.
+document.addEventListener('click', e => {
+  const [first, second] = path(), grid = e.target.closest?.('main');
+  if (!grid || !account()?.name || first?.toLowerCase() !== account().name || (second && second !== 'reels')) return;
+  for (const a of grid.querySelectorAll('a[href]')) {
+    const code = a.pathname.match(/\/(?:p|reel|highlights)\/([^/]+)/)?.[1];
+    if (code) mine.add(code);
+  }
+  sessionStorage.outboxMine = JSON.stringify([...mine]);
+}, true);
+
+document.addEventListener('play', e => { if (blocked || ((favourites || posting) && !e.target.closest('article[data-outbox-ok], [role=dialog]'))) e.target.pause(); }, true);
+navigation.addEventListener('currententrychange', gate);
+chrome.runtime.onMessage.addListener(next => { update(next); });
+
+async function update(next) {
+  if (!next) { note = 'Something went wrong. Reload the page and try again.'; return render(); }
+  state = next;
+  note = '';
+  gate();
+  readName();
+  saveProfile();
+}
+
+// Your username, from the profile link in Instagram's own sidebar.
+// Only trusted for the account this page was loaded with, since the sidebar keeps the old one until a reload.
+let pageAccount = null;
+function readName() {
+  if (!state?.active || state.active !== (pageAccount ??= state.active)) return;
+  for (const link of document.querySelectorAll('a[href^="/"]:has(img[alt])')) {
+    const name = link.getAttribute('href').match(/^\/([\w.]+)\/$/)?.[1].toLowerCase();
+    if (!name || link.closest('main, [role=dialog]') || !link.querySelector('img').alt.toLowerCase().startsWith(name)) continue;
+    const a = account(), photo = link.querySelector('img').src;
+    if (a.name !== name || a.photo !== photo) { a.name = name; a.photo = photo; ask({ do: 'name', id: a.id, name, photo }).then(update); }
+    return;
+  }
+}
+new MutationObserver(readName).observe(document, { childList: true, subtree: true });
+
+// Bio and counts, kept from the last time you opened your own profile.
+const seenProfiles = new Map(); // may arrive before Enough knows whose account this is
+function saveProfile() {
+  const seen = seenProfiles.get(account()?.name);
+  if (!seen) return;
+  seenProfiles.delete(account().name);
+  const { fullName, bio, posts, followers, following } = seen;
+  const profile = { fullName: String(fullName || ''), bio: String(bio || ''), counts: [[+posts || 0, 'posts'], [+followers || 0, 'followers'], [+following || 0, 'following']] };
+  if (JSON.stringify(profile) !== JSON.stringify(account().profile)) ask({ do: 'profile', id: state.active, profile }).then(update);
+}
+
+function profileCard(a) {
+  if (!a.photo) return;
+  const { fullName, bio, counts } = a.profile || {};
+  return el('section', { className: 'card', ariaLabel: 'Your profile' },
+    el('div', {},
+      el('div', { textContent: fullName || label(a) }),
+      counts ? el('div', { className: 'counts' }, ...counts.map(([n, what]) => el('span', {}, el('b', { textContent: n.toLocaleString() }), ' ' + what)))
+        : el('div', { className: 'counts', textContent: 'Open My profile once to see your numbers here.' }),
+      bio && el('div', { className: 'bio', textContent: bio })));
+}
+
+// ---- interface ----
+
+const el = (tag, props = {}, ...kids) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids.filter(Boolean));
+  return node;
+};
+const host = el('outbox-ui');
+const root = host.attachShadow({ mode: 'open' });
+const sheet = new CSSStyleSheet();
+sheet.replaceSync(`
+  :host { --bg:#fff; --ink:#111; --soft:#666; --line:#e2e2e2; --fill:#f5f5f5; --dot:#e5341d; --bad:#b3230f; all:initial; }
+  @media (prefers-color-scheme:dark) { :host { --bg:#111; --ink:#f2f2f2; --soft:#a0a0a0; --line:#2e2e2e; --fill:#1c1c1c; --dot:#ff5640; --bad:#ff8a78; } }
+  * { box-sizing:border-box; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; }
+  [hidden] { display:none !important; }
+
+  /* page */
+  .panel { position:fixed; inset:0; z-index:2147483646; overflow:auto; background:var(--bg); color:var(--ink); padding:40px 24px 80px; }
+  .in { max-width:400px; margin:0 auto; }
+  .in.wide { max-width:760px; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:48px; align-items:start; }
+  .cols > div { min-width:0; }
+  @media (max-width:700px) { .cols { grid-template-columns:1fr; gap:32px; } }
+  header { display:flex; align-items:baseline; justify-content:space-between; gap:16px; margin-bottom:20px; }
+  .logo { font-size:22px; font-weight:700; letter-spacing:-.02em; margin-bottom:32px; }
+  .logo::after { content:'.'; color:var(--dot); }
+  h1 { font-size:24px; line-height:1.2; font-weight:650; letter-spacing:-.01em; margin:0; }
+  h2 { font-size:13px; font-weight:600; color:var(--soft); margin:28px 0 6px; }
+  .cols > div > h2:first-child, .cols > div > section:first-child h2 { margin-top:0; }
+  p { font-size:15px; line-height:1.5; color:var(--soft); margin:0 0 20px; }
+  small { font-size:13px; font-weight:400; color:var(--soft); }
+  .soft { color:var(--soft); font-weight:400; }
+  .hint { font-size:14px; margin:8px 0; }
+
+  /* controls */
+  button, a { font-size:15px; color:inherit; cursor:pointer; text-decoration:none; }
+  button { background:none; border:0; padding:0; }
+  :is(button, a, input, textarea, select, .movable):focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
+  .main { display:block; width:100%; padding:13px 16px; border-radius:8px; background:var(--ink); color:var(--bg); font-weight:600; }
+  .main:disabled { opacity:.35; cursor:default; }
+  .add { display:block; width:100%; padding:12px 16px; border-radius:8px; border:1px solid var(--line); font-weight:500; }
+  .add:hover { background:var(--fill); }
+  .forget { padding:10px 0 10px 16px; font-size:13px; color:var(--soft); }
+  .forget:hover { color:var(--ink); text-decoration:underline; }
+  .gap { margin:8px 0 16px; }
+  .chips { display:flex; flex-wrap:wrap; gap:4px 18px; }
+  .chip { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:8px 0; color:var(--soft); border-bottom:2px solid transparent; }
+  .chip:hover { color:var(--ink); }
+  .chip[aria-pressed=true] { color:var(--ink); font-weight:600; border-color:var(--ink); }
+  .pair { display:inline-flex; align-items:center; max-width:100%; }
+  .pair .forget { padding:8px; font-size:16px; }
+  input, textarea, select { width:100%; min-width:0; font-size:16px; line-height:1.5; padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--ink); color-scheme:light dark; }
+  textarea { display:block; resize:vertical; }
+  form { display:flex; gap:8px; }
+  form :is(.main, .add) { width:auto; }
+  .ask { margin-top:12px; max-width:380px; }
+
+  /* lists */
+  .links { display:block; }
+  .links > * { display:block; width:100%; text-align:left; padding:12px 0; border-bottom:1px solid var(--line); }
+  .links > *:hover { color:var(--soft); }
+  .links > *:last-child { border-bottom:0; }
+  nav.links:first-child > *:first-child, .cols nav > *:first-child { padding-top:0; }
+  .row { display:flex; align-items:center; border-bottom:1px solid var(--line); }
+  .pick { flex:1; min-width:0; display:flex; align-items:center; gap:12px; padding:10px 0; text-align:left; }
+  .pick span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pick span small { display:block; }
+  .pick .due { color:var(--bad); font-weight:500; }
+  .pick img, .pick .blank { flex:none; width:40px; height:40px; border-radius:4px; object-fit:cover; }
+  .pick .blank { background:var(--fill); color:var(--soft); font-size:13px; font-weight:400; }
+  .who { flex:1; min-width:0; padding:10px 0; font-size:15px; overflow-wrap:anywhere; }
+  .who small { display:block; }
+  i { position:relative; overflow:hidden; flex:none; width:32px; height:32px; border-radius:50%; display:grid; place-items:center; font-style:normal; font-size:14px; font-weight:600; background:var(--fill); color:var(--ink); }
+  i img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+
+  /* accounts */
+  .faces { display:flex; flex-wrap:wrap; align-items:flex-start; gap:8px 24px; margin-bottom:36px; }
+  .faces > div { display:grid; justify-items:center; width:104px; }
+  .faces > div > button:first-child { width:100%; display:grid; justify-items:center; gap:3px; }
+  .faces i { width:56px; height:56px; margin-bottom:5px; font-size:20px; }
+  .faces [aria-current] i { box-shadow:0 0 0 2px var(--bg), 0 0 0 4px var(--ink); overflow:visible; }
+  .faces i img { border-radius:50%; }
+  .faces span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; }
+  .faces [aria-current] span { font-weight:600; }
+  .faces .plus { background:none; border:1px dashed var(--soft); font-weight:300; }
+  .faces .forget { padding:6px; }
+  .card { margin-bottom:20px; font-size:15px; line-height:1.5; overflow-wrap:anywhere; }
+  .counts { display:flex; flex-wrap:wrap; gap:0 14px; font-size:14px; color:var(--soft); }
+  .counts b { color:var(--ink); font-weight:600; }
+  .bio { margin-top:6px; font-size:14px; white-space:pre-line; }
+
+  /* on top of Instagram */
+  .dock, .bar { position:fixed; top:12px; z-index:2147483645; display:flex; align-items:center; background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:8px; }
+  .dock { right:12px; gap:6px; padding:6px; }
+  .dock button { border-radius:50%; opacity:.55; }
+  .dock button:hover, .dock button[aria-current] { opacity:1; }
+  .dock button[aria-current] i { box-shadow:0 0 0 2px var(--bg), 0 0 0 3px var(--ink); overflow:visible; }
+  .dock i img { border-radius:50%; }
+  .dock .plus { width:32px; font-size:20px; font-weight:300; }
+  .bar { left:12px; gap:16px; padding:11px 14px; font-size:14px; }
+  .bar :is(a, button) { font-size:14px; font-weight:600; white-space:nowrap; text-decoration:underline; text-underline-offset:3px; }
+  @media (max-width:560px) { .bar { top:auto; bottom:12px; right:12px; } }
+  .note { font-size:14px; line-height:1.45; color:var(--bad); margin:0 0 16px; }
+  .dock + .note { position:fixed; top:68px; right:12px; max-width:280px; padding:10px 12px; background:var(--bg); border:1px solid var(--line); border-radius:8px; z-index:2147483645; }
+
+  .ask-first { position:fixed; inset:0; z-index:2147483647; display:grid; place-items:center; padding:20px; background:rgb(0 0 0 / .6); color:var(--ink); }
+  .ask-first > div { width:100%; max-width:340px; padding:28px 24px 24px; border-radius:12px; background:var(--bg); display:grid; justify-items:center; gap:8px; text-align:center; overflow-wrap:anywhere; }
+  .ask-first i { width:64px; height:64px; margin-bottom:6px; font-size:24px; }
+  .ask-first p { margin-bottom:10px; }
+
+  /* composer */
+  .owner { display:flex; align-items:center; gap:10px; font-weight:600; font-size:15px; }
+  .drop { width:100%; aspect-ratio:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; border-radius:8px; background:var(--fill); }
+  .drop strong { font-weight:600; }
+  .drop span { font-size:14px; color:var(--soft); }
+  .shot { display:block; width:100%; max-height:480px; object-fit:contain; border-radius:4px; background:#fff; }
+  video.shot { background:#000; }
+  .movable { cursor:grab; touch-action:none; }
+  .thumbs { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 4px; }
+  .thumbs button { width:48px; height:48px; border-radius:4px; overflow:hidden; opacity:.5; background:var(--fill); }
+  .thumbs button[aria-current], .thumbs button:hover { opacity:1; }
+  .thumbs img, .thumbs video { width:100%; height:100%; object-fit:cover; display:block; }
+  .preview { margin:12px 0 0; font-size:14px; color:var(--ink); white-space:pre-line; overflow-wrap:anywhere; }
+  .foot { display:grid; gap:8px; margin-top:28px; }
+
+  /* trends */
+  .topic { margin-top:32px; }
+  .topic ol { list-style:none; margin:0; padding:0; }
+  .topic li { padding:14px 0; border-bottom:1px solid var(--line); }
+  .topic li p { margin:0 0 4px; max-width:66ch; color:var(--ink); }
+  .topic > p { margin:4px 0; color:var(--ink); }
+  .topic small { display:block; }
+  .written { white-space:pre-line; color:var(--ink); }
+  .topic .add { width:auto; margin-top:12px; }
+  .end { margin:28px 0 0; }
+`);
+root.adoptedStyleSheets = [sheet];
+
+const label = a => a.name ? '@' + a.name : 'Account ' + a.id.slice(-4);
+const avatar = a => {
+  const badge = el('i', { textContent: (a.name || '?')[0].toUpperCase() });
+  if (a.photo) badge.append(el('img', { src: a.photo, alt: '', onerror: e => e.target.remove() })); // photo links expire, the letter stays
+  return badge;
+};
+// The account picker, first thing on the start screen.
+const chooser = () => el('section', { className: 'chooser', ariaLabel: 'Accounts' }, el('div', { className: 'faces' },
+  ...state.accounts.map(x => {
+    const now = x.id === state.active;
+    const b = el('button', { onclick: () => pick(x), ariaLabel: now ? `${label(x)}, current account` : x.expired ? `Log in to ${label(x)} again` : `Use ${label(x)}` },
+      avatar(x), el('span', { textContent: label(x) }), el('small', { textContent: now ? 'Using now' : x.expired ? 'Log in again' : 'Switch' }));
+    if (now) b.setAttribute('aria-current', 'true');
+    return el('div', {}, b, !now && el('button', { className: 'forget', textContent: 'Forget', ariaLabel: `Forget ${label(x)}`, onclick: async () => {
+      if (confirm(`Forget ${label(x)}? Its saved login is removed from this browser.`)) update(await ask({ do: 'forget', id: x.id }));
+    } }));
+  }),
+  state.active && el('div', {}, el('button', { onclick: add }, el('i', { className: 'plus', textContent: '+' }), el('span', { textContent: 'Add account' })))));
+
+async function change(message) {
+  if (document.querySelector('[role=dialog]') && !blocked && !confirm('Switch account? Anything unfinished in this tab will be lost.')) return;
+  update(await ask(message));
+}
+const pick = a => a.id !== state.active && change(a.expired ? { do: 'add' } : { do: 'switch', id: a.id });
+const add = () => change({ do: 'add' });
+
+function render() {
+  if (!state) return;
+  const a = account();
+  const notice = note || (wantsFavourites() && timeUp() && 'That’s enough Favourites for today. They’re back tomorrow.');
+  const message = notice && el('div', { className: 'note', role: 'status', textContent: notice });
+  if (posting?.confirm) {
+    const yes = el('button', { className: 'main', textContent: `Post as ${label(a)}`, onclick: posting.confirm.yes });
+    root.replaceChildren(el('div', { className: 'ask-first', role: 'alertdialog', ariaModal: 'true', ariaLabel: 'Confirm post' }, el('div', {},
+      avatar(a), el('h1', { textContent: `Post as ${label(a)}?` }), el('p', { textContent: 'This goes live on Instagram straight away.' }),
+      yes, el('button', { className: 'add', textContent: 'Go back', onclick: posting.confirm.no }))));
+    return yes.focus();
+  }
+  if (posting) return root.replaceChildren(el('div', { className: 'bar' },
+    el('span', { textContent: posting.say }),
+    ...posting.buttons.map(([textContent, onclick]) => el('button', { textContent, onclick }))));
+  if (blocked && composer && a) {
+    if (!composer.node.isConnected) root.replaceChildren(composer.node);
+    return;
+  }
+  if (blocked && a?.name && !people && path()[0] === 'explore' && !trends) openTrends();
+  const view = people || (path()[0] === 'explore' && trends);
+  if (blocked && view && a?.name) {
+    if (!view.node.isConnected) root.replaceChildren(view.node);
+    return;
+  }
+  if (!blocked) {
+    if (!state.accounts.length) return root.replaceChildren();
+    const dock = el('div', { className: 'dock' }, ...state.accounts.map(x => {
+      const title = x.id === state.active ? `${label(x)}, current account` : x.expired ? `Log in to ${label(x)} again` : `Switch to ${label(x)}`;
+      const b = el('button', { title, ariaLabel: title, onclick: () => pick(x) }, avatar(x));
+      if (x.id === state.active) b.setAttribute('aria-current', 'true');
+      return b;
+    }), state.active && el('button', { className: 'plus', title: 'Add account', ariaLabel: 'Add account', textContent: '+', onclick: add }));
+    const bar = favourites && el('div', { className: 'bar' }, el('span', { textContent: barText() }), el('a', { href: '/', textContent: 'Done' }));
+    const hint = empty && el('div', { className: 'note', role: 'status', textContent: 'No posts from your Favourites yet. Add people to Favourites in the Instagram app and they’ll show up here.' });
+    return root.replaceChildren(...[dock, message || hint, bar].filter(Boolean));
+  }
+
+  let action;
+  if (!a) action = el('button', { className: 'main', textContent: 'Log in to Instagram', onclick: () => { location.href = '/accounts/login/'; } });
+  else if (!a.name) {
+    const input = el('input', { placeholder: 'username', ariaLabel: 'Your Instagram username', autocapitalize: 'off', spellcheck: false });
+    action = el('form', {
+      onsubmit: async e => {
+        e.preventDefault();
+        const name = input.value.trim().replace(/^@/, '');
+        note = /^[a-z0-9._]{1,30}$/i.test(name) ? '' : 'Usernames only have letters, numbers, dots and underscores.';
+        note ? render() : update(await ask({ do: 'name', id: a.id, name }));
+      },
+    }, input, el('button', { className: 'main', textContent: 'Save' }));
+  } else action = el('div', {},
+    el('button', { className: 'main', textContent: 'New post', onclick: () => openComposer() }));
+
+  const panel = el('div', { className: 'panel' }, el('div', { className: 'in' + (a?.name ? ' wide' : '') },
+    el('div', { className: 'logo', textContent: 'enough' }),
+    state.accounts.length && chooser(),
+    !a?.name && el('p', { textContent: 'The feed, Explore, Reels and other people’s posts are blocked.' }),
+    el('div', { className: a?.name ? 'cols' : '' },
+      el('div', {}, message, a?.name && profileCard(a), action, a?.name && draftList()),
+      a?.name && el('div', {}, el('nav', { className: 'links', ariaLabel: 'Go to' },
+        el('a', { href: '/?variant=favorites', textContent: 'Favourites' }),
+        el('a', { href: '/explore/', textContent: 'Trending on Instagram' }),
+        el('button', { textContent: 'People to hide or block', onclick: openPeople }),
+        ...[[`/${a.name}/`, 'My profile'], ['/accounts/edit/', 'Edit profile'], ['/your_activity/photos_and_videos/posts/', 'Manage posts'],
+          ['/archive/stories/', 'Story archive'], ['/direct/inbox/', 'Messages'], ['/ad_tools/', 'Dashboard'],
+        ].map(([href, textContent]) => el('a', { href, textContent }))), limitPicker(), backupButtons()))));
+  if (a?.name) {
+    panel.ondragover = e => e.preventDefault();
+    panel.ondrop = e => { e.preventDefault(); if (e.dataTransfer.files.length) openComposer().addFiles([...e.dataTransfer.files]); };
+  }
+  root.replaceChildren(panel);
+}
+
+function limitPicker() {
+  const select = el('select', { ariaLabel: 'Favourites time limit', onchange: async () => update(await ask({ do: 'limit', limit: Number(select.value) })) },
+    ...[0, 5, 10, 20, 30, 60].map(n => el('option', { value: n, textContent: n ? `${n} minutes a day` : 'No limit', selected: n === state.limit })));
+  return el('section', {}, el('h2', { textContent: 'Favourites time limit' }), select);
+}
+
+function draftList() {
+  const day = at => new Date(at).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  const sorted = drafts.filter(d => !d.account || d.account === state.active).sort((x, y) => (x.at || Infinity) - (y.at || Infinity) || y.updated - x.updated);
+  return el('section', {}, el('h2', { textContent: 'Drafts' }),
+    ...(sorted.length ? sorted.map(d => el('div', { className: 'row' },
+      el('button', { className: 'pick', onclick: () => openDraft(d.id) },
+        d.thumb ? el('img', { src: d.thumb, alt: '' }) : el('i', { className: 'blank', textContent: 'Aa' }),
+        el('span', {}, d.caption.trim().split('\n')[0] || 'No caption yet', el('small', { className: d.at && d.at < Date.now() ? 'due' : '', textContent: d.at ? (d.at < Date.now() ? 'Ready to post, planned for ' : 'Reminder ') + day(d.at) : 'No date' }))),
+      el('button', { className: 'forget', textContent: 'Delete', ariaLabel: 'Delete draft', onclick: async () => { if (confirm('Delete this draft?')) { await ask({ do: 'deleteDraft', id: d.id }); refreshDrafts(); } } })))
+      : [el('p', { className: 'hint', textContent: 'Drafts and planned posts show up here. Drop a photo anywhere to start one.' })]));
+}
+
+html.toggleAttribute('data-outbox-blocked', true); // hide first, decide once we know who is logged in
+html.append(host);
+new MutationObserver(() => {
+  if (!host.isConnected) html.append(host);
+  mark();
+}).observe(html, { childList: true, attributes: true });
+ask({ do: 'state' }).then(update);

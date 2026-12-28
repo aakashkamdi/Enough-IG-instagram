@@ -1,0 +1,13 @@
+/* Set by content.js on any page that is there to be consumed. Hides everything, whatever Instagram calls it. */
+html[data-outbox-blocked] { overflow: hidden !important; }
+html:is([data-outbox-blocked], [data-outbox-favourites], [data-outbox-posting]) body, html:is([data-outbox-blocked], [data-outbox-favourites], [data-outbox-posting]) body *:not(article[data-outbox-ok], article[data-outbox-ok] *, [role=dialog], [role=dialog] *),
+html[data-outbox-blocked] body * { visibility: hidden !important; pointer-events: none !important; }
+
+/* Favourites: only checked posts, and the menus they open, are shown. No stories, suggestions or sidebar. */
+html[data-outbox-posting] body [role=dialog],
+html[data-outbox-favourites]:not([data-outbox-blocked]) body :is(article[data-outbox-ok], [role=dialog]) { visibility: visible !important; pointer-events: auto !important; }
+
+/* shortcut: Search is matched by its English label, add other languages if the Instagram UI isn't in English */
+a[href="/explore/"], a[href="/reels/"], a:has(svg[aria-label="Search"]) { display: none !important; }
+
+[data-outbox-hide] { display: none !important; }

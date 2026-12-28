@@ -1,0 +1,62 @@
+// Drafts, saved text, topics and hidden people as one file. Saved logins are never part of it.
+const JPEG = 'data:image/jpeg;base64,';
+
+async function saveBackup() {
+  const library = await ask({ do: 'library' });
+  const full = library && await Promise.all(library.drafts.map(d => ask({ do: 'draft', id: d.id }))); // one message each, since Chrome caps message size
+  if (!full || full.includes(null)) { note = 'The backup couldn’t be made. Reload the page and try again.'; return render(); }
+  const file = new Blob([JSON.stringify({ enough: 1, drafts: full, templates: library.templates, topics: state.topics, people: state.people })], { type: 'application/json' });
+  const url = URL.createObjectURL(file);
+  el('a', { href: url, download: `enough-backup-${new Date().toISOString().slice(0, 10)}.json` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+// The file could come from anywhere, so only known fields in the expected shape get through.
+const list = x => Array.isArray(x) ? x : [];
+const isJpeg = src => { try { return src.startsWith(JPEG) && Boolean(atob(src.slice(JPEG.length))); } catch { return false; } };
+const between = n => Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0.5;
+const cleanDraft = d => ({
+  id: d.id, account: typeof d.account === 'string' ? d.account : null, caption: String(d.caption ?? '').slice(0, CAPTION_MAX),
+  ratio: Object.hasOwn(RATIOS, d.ratio) ? d.ratio : 'Original', fit: d.fit === true, at: Number.isFinite(d.at) ? d.at : null,
+  thumb: isJpeg(d.thumb) ? d.thumb : '',
+  media: list(d.media).filter(m => isJpeg(m?.src) && m.w > 0 && m.h > 0).slice(0, MEDIA_MAX).map(m => ({ src: m.src, w: +m.w, h: +m.h, x: between(m.x), y: between(m.y) })),
+});
+
+// Adds what is missing and never replaces what is already here.
+async function restoreBackup(file) {
+  const say = text => { note = text; render(); };
+  const data = await file.text().then(JSON.parse).catch(() => null);
+  if (data?.enough !== 1) return say('That file isn’t an Enough backup.');
+  const library = await ask({ do: 'library' });
+  if (!library) return say('Nothing was restored. Reload the page and try again.');
+  const have = new Set(library.drafts.map(d => d.id)), results = [];
+  for (const d of list(data.drafts)) {
+    if (typeof d?.id !== 'string' || !/^[\w-]{1,64}$/.test(d.id) || have.has(d.id)) continue;
+    have.add(d.id);
+    results.push(await ask({ do: 'saveDraft', draft: cleanDraft(d) }));
+  }
+  const texts = list(data.templates).filter(t => typeof t === 'string' && t).map(t => t.slice(0, CAPTION_MAX));
+  results.push(await ask({ do: 'templates', templates: [...new Set([...library.templates, ...texts])] }));
+  const topics = new Map([...state.topics, ...list(data.topics).filter(t => typeof t === 'string' && t.trim()).map(t => t.trim().slice(0, 60))].reverse().map(t => [t.toLowerCase(), t]));
+  results.push(await ask({ do: 'topics', topics: [...topics.values()].reverse() }));
+  const hidden = new Set(hiddenNames()), added = [];
+  for (const p of list(data.people)) {
+    const name = String(p?.name).toLowerCase();
+    if (!p?.name || !NAME.test(name) || hidden.has(name)) continue;
+    hidden.add(name);
+    added.push({ name, done: Object.fromEntries(Object.entries(p.done || {}).filter(([, v]) => v === 'Blocked' || v === 'Restricted')) });
+  }
+  const next = await ask({ do: 'people', people: [...state.people, ...added] });
+  results.push(next);
+  if (next) state = next;
+  await refreshDrafts();
+  say(results.every(Boolean) ? 'Backup restored. Drafts show up under the account they were made for.' : 'Some of the backup couldn’t be restored. You can safely try the same file again.');
+}
+
+function backupButtons() {
+  const picker = el('input', { type: 'file', accept: '.json,application/json', hidden: true, ariaLabel: 'Backup file', onchange: () => picker.files[0] && restoreBackup(picker.files[0]) });
+  return el('section', {}, el('h2', { textContent: 'Backup' }), el('div', { className: 'links' },
+    el('button', { textContent: 'Save a backup file', onclick: saveBackup }),
+    el('button', { textContent: 'Restore from a file', onclick: () => picker.click() })), picker,
+  el('p', { className: 'hint', textContent: 'Has your drafts, saved text, topics and hidden people. Never your logins.' }));
+}

@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Enough: post to Instagram, skip the scroll",
+  "short_name": "Enough",
+  "version": "2.4.0",
+  "description": "Instagram without the scroll. Post, plan and switch accounts. Only your Favourites get through.",
+  "minimum_chrome_version": "116",
+  "permissions": ["cookies", "storage", "unlimitedStorage", "alarms", "notifications"],
+  "host_permissions": ["https://*.instagram.com/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{
+    "matches": ["https://www.instagram.com/*"],
+    "js": ["tap.js"],
+    "world": "MAIN",
+    "run_at": "document_start"
+  }, {
+    "matches": ["https://www.instagram.com/*"],
+    "js": ["content.js", "compose.js", "trends.js", "people.js", "backup.js"],
+    "css": ["block.css"],
+    "run_at": "document_start"
+  }],
+  "action": { "default_title": "Open Enough" },
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" }
+}

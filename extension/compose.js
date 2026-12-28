@@ -1,0 +1,292 @@
+// The composer: prepare media and caption here, then hand both to Instagram's own upload window. You press Share.
+const RATIOS = { Original: 0, Square: 1, Portrait: 4 / 5, Landscape: 1.91 };
+const CAPTION_MAX = 2200, MEDIA_MAX = 10;
+let composer = null, drafts = [], templates = [];
+
+const refreshDrafts = async () => { ({ drafts, templates } = await ask({ do: 'library' }) ?? { drafts, templates }); render(); };
+
+const toDataUrl = blob => new Promise((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => ok(r.result);
+  r.onerror = () => no(r.error);
+  r.readAsDataURL(blob);
+});
+
+const draw = (bitmap, width, height, place) => {
+  const canvas = new OffscreenCanvas(Math.round(width), Math.round(height)), ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, ...place);
+  return canvas.convertToBlob({ type: 'image/jpeg', quality: 0.93 });
+};
+
+// Instagram never shows more than 1440 pixels across, so shrink first. It also keeps drafts small.
+async function readMedia(file) {
+  if (file.type.startsWith('video/')) return { video: true, blob: file, url: URL.createObjectURL(file), x: 0.5, y: 0.5 };
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1440 / Math.min(bitmap.width, bitmap.height));
+  const w = bitmap.width * scale, h = bitmap.height * scale;
+  const blob = await draw(bitmap, w, h, [0, 0, w, h]);
+  return { blob, url: URL.createObjectURL(blob), w, h, x: 0.5, y: 0.5 };
+}
+
+async function finished(m, ratio, fit) {
+  if (m.video || !ratio) return m.blob;
+  const bitmap = await createImageBitmap(m.blob), { width: w, height: h } = bitmap;
+  const wide = w / h > ratio;
+  const [cw, ch] = wide !== fit ? [h * ratio, h] : [w, w / ratio];
+  return draw(bitmap, cw, ch, [(cw - w) * (fit ? 0.5 : m.x), (ch - h) * (fit ? 0.5 : m.y), w, h]);
+}
+
+function openComposer(draft = {}) {
+  const owner = state.active; // a post belongs to the account it was started on, and can't change hands
+  const c = { id: draft.id || crypto.randomUUID(), media: draft.media || [], ratio: draft.ratio || 'Original', fit: draft.fit || false, at: draft.at || null };
+  let selected = 0, message = '', sent = false, dirty = false, busy = false;
+
+  const caption = el('textarea', { value: draft.caption || '', rows: 7, placeholder: 'Write a caption', ariaLabel: 'Caption', maxLength: CAPTION_MAX });
+  const picker = el('input', { type: 'file', accept: 'image/*,video/mp4,video/quicktime', multiple: true, hidden: true, onchange: () => { addFiles([...picker.files]); picker.value = ''; } });
+  const when = el('input', { type: 'datetime-local', ariaLabel: 'Remind me to post at' });
+  if (c.at) when.value = new Date(c.at - new Date(c.at).getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+  when.onchange = () => { c.at = when.value ? new Date(when.value).getTime() : null; dirty = true; };
+
+  const stage = el('div'), controls = el('div'), counter = el('span', { className: 'soft' }), saved = el('div', { className: 'chips' });
+  const status = el('div', { role: 'status' }), preview = el('p', { className: 'preview' }), foot = el('div', { className: 'foot' });
+
+  const say = text => { message = text; paint(); };
+  const chip = (text, on, onclick) => { const b = el('button', { type: 'button', className: 'chip', textContent: text, onclick }); b.setAttribute('aria-pressed', on); return b; };
+
+  async function addFiles(files) {
+    const failed = [];
+    for (const file of files) {
+      if (c.media.length >= MEDIA_MAX) { failed.push(`Only ${MEDIA_MAX} photos or videos fit in one post.`); break; }
+      if (!/^(image|video)\//.test(file.type)) { failed.push(`${file.name} isn’t a photo or video.`); continue; }
+      try { c.media.push(await readMedia(file)); selected = c.media.length - 1; dirty = true; } catch { failed.push(`Chrome can’t open ${file.name}. Save it as JPG or PNG and try again.`); }
+    }
+    say(failed.join(' '));
+  }
+
+  function move(step) {
+    const to = selected + step;
+    if (to < 0 || to >= c.media.length) return;
+    [c.media[selected], c.media[to]] = [c.media[to], c.media[selected]];
+    selected = to; dirty = true; paint();
+  }
+
+  function paintStage() {
+    const m = c.media[selected];
+    if (!m) return stage.replaceChildren(el('button', { type: 'button', className: 'drop', onclick: () => picker.click() }, el('strong', { textContent: 'Add photos or a video' }), el('span', { textContent: 'Drop them anywhere, paste, or click to choose' })));
+    const ratio = m.video ? 0 : RATIOS[c.ratio];
+    const view = el(m.video ? 'video' : 'img', { src: m.url, className: 'shot', ...(m.video ? { controls: true, muted: true } : { alt: `Photo ${selected + 1} of ${c.media.length}`, draggable: false }) });
+    if (ratio) Object.assign(view.style, { aspectRatio: String(ratio), objectFit: c.fit ? 'contain' : 'cover', objectPosition: c.fit ? '' : `${m.x * 100}% ${m.y * 100}%` });
+    if (ratio && !c.fit) {
+      const nudge = (dx, dy) => {
+        const box = view.getBoundingClientRect(), scale = Math.max(box.width / m.w, box.height / m.h);
+        const shift = (at, d, over) => over > 1 ? Math.min(1, Math.max(0, at - d / over)) : at;
+        m.x = shift(m.x, dx, m.w * scale - box.width); m.y = shift(m.y, dy, m.h * scale - box.height);
+        view.style.objectPosition = `${m.x * 100}% ${m.y * 100}%`; dirty = true;
+      };
+      view.classList.add('movable');
+      view.tabIndex = 0;
+      view.onpointerdown = e => view.setPointerCapture(e.pointerId);
+      view.onpointermove = e => { if (view.hasPointerCapture(e.pointerId)) nudge(e.movementX, e.movementY); };
+      view.onkeydown = e => {
+        const step = { ArrowLeft: [10, 0], ArrowRight: [-10, 0], ArrowUp: [0, 10], ArrowDown: [0, -10] }[e.key];
+        if (step) { e.preventDefault(); nudge(...step); }
+      };
+    }
+    stage.replaceChildren(view);
+  }
+
+  function paint() {
+    paintStage();
+    controls.replaceChildren(...(c.media.length ? [
+      el('div', { className: 'thumbs' }, ...c.media.map((m, i) => {
+        const b = el('button', { type: 'button', ariaLabel: `Show ${m.video ? 'video' : 'photo'} ${i + 1}`, onclick: () => { selected = i; paint(); } }, el(m.video ? 'video' : 'img', { src: m.url }));
+        if (i === selected) b.setAttribute('aria-current', 'true');
+        return b;
+      }), c.media.length < MEDIA_MAX && el('button', { type: 'button', className: 'more', ariaLabel: 'Add more', textContent: '+', onclick: () => picker.click() })),
+      !c.media[selected].video && el('div', { className: 'chips' }, ...Object.keys(RATIOS).map(r => chip(r, c.ratio === r, () => { c.ratio = r; dirty = true; paint(); })),
+        c.ratio !== 'Original' && chip('Add white border', c.fit, () => { c.fit = !c.fit; dirty = true; paint(); })),
+      el('div', { className: 'chips' },
+        c.media.length > 1 && chip('Move left', false, () => move(-1)), c.media.length > 1 && chip('Move right', false, () => move(1)),
+        chip('Remove', false, () => { URL.revokeObjectURL(c.media.splice(selected, 1)[0].url); selected = Math.max(0, selected - 1); dirty = true; paint(); })),
+    ].filter(Boolean) : []));
+    status.replaceChildren(...(message ? [el('div', { className: 'note', textContent: message })] : []));
+    foot.replaceChildren(...(sent ? [
+      el('strong', { textContent: 'Did it go out?' }),
+      el('button', { type: 'button', className: 'main', textContent: 'Yes, clear the draft', onclick: async () => { await ask({ do: 'deleteDraft', id: c.id }); close(); } }),
+      el('button', { type: 'button', className: 'add', textContent: 'Not yet', onclick: () => { sent = false; paint(); } }),
+    ] : [
+      el('button', { type: 'button', className: 'main', textContent: busy ? 'Opening Instagram…' : `Continue as ${label(account())}`, disabled: busy || !c.media.length, onclick: send }),
+      el('button', { type: 'button', className: 'add', textContent: 'Save draft', onclick: async () => { if (await save()) close(); } }),
+    ]));
+    paintCaption();
+  }
+
+  function paintCaption() {
+    const text = caption.value.trim(), short = text.length > 125;
+    const tags = tagsOf(text).length;
+    counter.textContent = `${caption.value.length.toLocaleString()} of ${CAPTION_MAX.toLocaleString()}${tags ? ` · ${tags} hashtag${tags > 1 ? 's' : ''}` : ''}`;
+    preview.replaceChildren(el('b', { textContent: (account()?.name || '') + ' ' }), short ? text.slice(0, 125) + '… ' : text, short && el('span', { className: 'soft', textContent: 'more' }) || '');
+    preview.hidden = !text;
+    saved.replaceChildren(...templates.map((t, i) => el('span', { className: 'pair' },
+      chip(t.length > 28 ? t.slice(0, 28) + '…' : t, false, () => { caption.setRangeText(t, caption.selectionStart, caption.selectionEnd, 'end'); caption.value = caption.value.slice(0, CAPTION_MAX); dirty = true; caption.focus(); paintCaption(); }),
+      el('button', { type: 'button', className: 'forget', textContent: '×', ariaLabel: `Delete saved text: ${t.slice(0, 28)}`, onclick: () => keep(templates.filter((_, j) => j !== i)) }))),
+      ...(text && !templates.includes(text) ? [chip('Save this text for next time', false, () => keep([...templates, text]))] : []));
+  }
+  async function keep(next) { const done = await ask({ do: 'templates', templates: next }); if (done) { templates = done.templates; paintCaption(); } }
+  caption.oninput = () => { dirty = true; paintCaption(); };
+
+  // shortcut: videos are too big for extension storage, so a draft keeps its photos and caption only
+  async function save() {
+    if (c.media.some(m => m.video) && !confirm('Drafts can’t keep videos. Save the photos and caption, and add the video again later?')) return false;
+    const photos = c.media.filter(m => !m.video);
+    const media = await Promise.all(photos.map(async ({ blob, w, h, x, y }) => ({ src: await toDataUrl(blob), w, h, x, y })));
+    let thumb = '';
+    if (photos[0]) {
+      const p = photos[0], s = 120 / Math.min(p.w, p.h);
+      thumb = await toDataUrl(await draw(await createImageBitmap(p.blob), 120, 120, [(120 - p.w * s) / 2, (120 - p.h * s) / 2, p.w * s, p.h * s]));
+    }
+    const done = await ask({ do: 'saveDraft', draft: { id: c.id, account: owner, caption: caption.value, ratio: c.ratio, fit: c.fit, at: c.at, media, thumb } });
+    if (!done) { say('The draft couldn’t be saved. Try again before you close this tab.'); return false; }
+    dirty = false;
+    return true;
+  }
+
+  function close() {
+    c.media.forEach(m => URL.revokeObjectURL(m.url));
+    composer = null;
+    refreshDrafts();
+  }
+
+  async function send() {
+    if (busy) return;
+    update(await ask({ do: 'state' })); // the login may have changed in another tab
+    if (state?.active !== owner) return say('You’re now logged in to a different account, so nothing was sent. Save this draft or switch back first.');
+    busy = true; say('');
+    try {
+      const blobs = await Promise.all(c.media.map(m => finished(m, RATIOS[c.ratio], c.fit)));
+      const files = blobs.map((b, i) => new File([b], `outbox-${i + 1}.${b.type === 'video/quicktime' ? 'mov' : b.type.startsWith('video/') ? 'mp4' : 'jpg'}`, { type: b.type }));
+      sent = await handOver(files, caption.value.trim());
+      message = sent ? '' : 'Instagram’s upload window didn’t open. Everything is still here, so try again. If it keeps happening, reload the page after saving the draft.';
+    } catch (error) {
+      console.error(error);
+      message = 'Something went wrong while preparing your post. Nothing was sent.';
+    }
+    busy = false;
+    paint();
+  }
+
+  const node = el('div', { className: 'panel' }, el('div', { className: 'in wide' },
+    el('header', {}, el('h1', { textContent: 'New post' }), el('button', { type: 'button', className: 'forget', textContent: 'Close', onclick: () => { if (!dirty || confirm('Close without saving this draft?')) close(); } })),
+    status,
+    el('div', { className: 'cols' },
+      el('div', {}, stage, controls, preview, picker),
+      el('div', {},
+        el('h2', { textContent: 'Posting as' }), el('div', { className: 'owner' }, avatar(account()), el('span', { textContent: label(account()) })),
+        el('h2', {}, 'Caption ', counter), caption, saved,
+        el('h2', { textContent: 'Remind me to post' }), when,
+        foot))));
+  node.ondragover = e => e.preventDefault();
+  node.ondrop = e => { e.preventDefault(); addFiles([...e.dataTransfer.files]); };
+  node.onpaste = e => { if (e.clipboardData.files.length) { e.preventDefault(); addFiles([...e.clipboardData.files]); } };
+  // Instagram's own shortcuts must not react to typing in here.
+  for (const type of ['keydown', 'keyup', 'keypress']) node.addEventListener(type, e => e.stopPropagation());
+
+  composer = { node, addFiles, isDirty: () => dirty };
+  paint();
+  render();
+  return composer;
+}
+
+async function openDraft(id) {
+  const d = await ask({ do: 'draft', id });
+  if (!d) return;
+  if (d.account && d.account !== state?.active) {
+    const whose = state?.accounts.find(a => a.id === d.account);
+    note = `This draft belongs to ${whose ? label(whose) : 'another account'}. Switch to that account to post it.`;
+    return render();
+  }
+  const media = await Promise.all(d.media.map(async ({ src, ...m }) => {
+    const bytes = Uint8Array.from(atob(src.split(',')[1]), ch => ch.charCodeAt(0));
+    const blob = new Blob([bytes], { type: 'image/jpeg' });
+    return { ...m, blob, url: URL.createObjectURL(blob) };
+  }));
+  openComposer({ ...d, media });
+}
+
+// ---- handing over to Instagram ----
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const press = name => {
+  const button = document.querySelector(`svg[aria-label="${name}"]`)?.closest('a, button, [role=button], [role=link]');
+  button?.click();
+  return Boolean(button);
+};
+
+// shortcut: finds the sidebar's create button by its English label, add other languages if the Instagram UI isn't in English
+async function handOver(files, text) {
+  const before = new Set(document.querySelectorAll('[role=dialog]')); // such as Instagram's own notification prompt
+  const dialog = () => [...document.querySelectorAll('[role=dialog]')].some(d => !before.has(d));
+  posting = { guard: true, say: `Posting as ${label(account())}. ${text ? 'Enough fills in your caption. ' : ''}Check each step, then press Share.`,
+    buttons: text ? [['Copy caption', e => navigator.clipboard.writeText(text).then(() => { e.target.textContent = 'Copied'; })]] : [] };
+  gate();
+  try {
+    let input = null;
+    for (let i = 0; i < 40 && !input; i++) {
+      if (i % 8 === 0 && !dialog()) press('Post') || press('New post');
+      await wait(250);
+      input = document.querySelector('[role=dialog] input[type=file]');
+    }
+    if (!input) return false;
+    const transfer = new DataTransfer();
+    files.forEach(f => transfer.items.add(f));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+
+    let filled = !text;
+    for (let gone = 0; gone < 5;) { // the window blinks between steps, so only a lasting absence means it closed
+      await wait(300);
+      gone = dialog() ? 0 : gone + 1;
+      const box = !filled && document.querySelector('[role=dialog] [contenteditable=true]');
+      if (box) { filled = true; await fillCaption(box, text); }
+    }
+    return true;
+  } finally {
+    posting = null;
+    gate();
+  }
+}
+
+// The last stop before a post goes out: Instagram's Share button waits until you confirm the account.
+// shortcut: knows Share by its English label, add other languages if the Instagram UI isn't in English
+addEventListener('click', e => {
+  if (!posting?.guard) return;
+  const button = e.target.closest?.('[role=dialog] button, [role=dialog] [role=button]');
+  if (button?.textContent.trim() !== 'Share') return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  const close = () => { posting.confirm = null; render(); };
+  posting.confirm = { yes: () => { posting.guard = false; close(); button.click(); }, no: close };
+  render();
+}, true);
+
+async function fillCaption(box, text) {
+  const data = new DataTransfer();
+  data.setData('text/plain', text);
+  box.focus();
+  box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  await wait(200);
+  if (!box.textContent.trim()) document.execCommand('insertText', false, text);
+}
+
+// ---- start ----
+
+document.addEventListener('paste', e => { if (blocked && !composer && account()?.name && e.clipboardData.files.length) openComposer().addFiles([...e.clipboardData.files]); });
+addEventListener('beforeunload', e => { if (composer?.isDirty()) e.preventDefault(); });
+refreshDrafts();
+const wanted = location.hash.match(/^#outbox=([\w-]+)$/)?.[1];
+if (wanted) {
+  history.replaceState(history.state, '', location.pathname + location.search);
+  ask({ do: 'state' }).then(s => { if (s) { state = s; openDraft(wanted); } });
+}

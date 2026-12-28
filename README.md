@@ -1,1 +1,70 @@
-# Enough-IG-instagram
+# Enough.
+
+Instagram without the scroll.
+
+A Chrome extension for people who want to post on Instagram but not spend the evening on it.
+
+## What it does
+
+- **Blocks** the home feed, Explore, Reels, and other people's profiles, posts and stories.
+- **Favourites** still get through: Instagram's own Favourites feed, without stories, ads or suggestions.
+- **Post** from a proper composer: crop, reorder, reuse saved text, keep drafts, set reminders. Enough hands the files and caption to Instagram's upload window. You press Share, and confirm which account it goes out from.
+- **Switch accounts** in one click. Each login is remembered on your computer. A post or draft stays with the account it was started on.
+- **Daily limit** for Favourites, if you want one. When the minutes run out, they're gone until tomorrow.
+- **Trending** as text: captions, hashtags and audio from Explore, with no pictures. Where Chrome's on-device summariser is available, it can write a short summary. Keep your own list of topics.
+- **People** you add are hidden from Favourites, trends, comments, notifications and chats. Block and Restrict open Instagram's own menu, and you confirm there.
+- **Back up** drafts, saved text, topics and hidden people to a file, and restore them on another computer. Logins are never in the file.
+
+## Install
+
+1. Download this repository and unzip it.
+2. Open `chrome://extensions` and turn on Developer mode.
+3. Click Load unpacked and choose the `extension` folder.
+4. Reload any Instagram tabs.
+
+Needs Chrome 116 or later, and Instagram set to English.
+
+## Privacy
+
+No server, no analytics, no accounts. Everything stays in Chrome's storage on your computer.
+
+To switch accounts, Enough saves each account's Instagram login cookies there. They are not encrypted, so anyone with access to your computer account could copy them. Don't use it on a shared computer.
+
+Enough makes no Instagram requests of its own. It reads what the pages you open have already loaded.
+
+## Limits
+
+- Instagram changes its site often, and parts of this will break when it does.
+- Drafts keep photos and captions, not videos.
+- Switching accounts very often may make Instagram ask you to verify.
+- Use it at your own risk. Instagram's terms may not allow tools like this.
+
+## Similar projects
+
+- [Instagram Feed Blocker](https://github.com/shbernal/instagram-feed-blocker) (MIT): a switch for each part of Instagram, for Chrome and Firefox.
+- [Social Account Switcher](https://github.com/M4h45amu7x/social-account-switcher) (MIT): switches accounts on several sites, with password-encrypted logins. Its recovery from half-finished switches prompted ours.
+- [IGPlus](https://github.com/ptjaworski/igplus-extension): hides many parts of Instagram. Its licence doesn't allow modified copies, so please don't bring its code here.
+
+## Contributing
+
+Issues and pull requests are welcome. Good places to start:
+
+- Password encryption for saved logins, as an option
+- Languages other than English: look for `shortcut:` comments in the code
+- Firefox support
+
+If you bring in code from elsewhere, say where it came from and check that its licence allows it.
+
+## Development
+
+Plain JavaScript, no build step. The tests run the extension in Chromium against a fake Instagram (`test/setup.mjs`):
+
+```
+cd test && npm install playwright && npx playwright install chromium && node test.mjs && node features.mjs
+```
+
+It also needs `openssl`, and Python with Pillow for the test images.
+
+## Licence
+
+MIT. Not affiliated with, or endorsed by, Instagram or Meta.
