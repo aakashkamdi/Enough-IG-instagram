@@ -203,7 +203,7 @@ sheet.replaceSync(`
   .row { display:flex; align-items:center; border-bottom:1px solid var(--line); }
   .pick { flex:1; min-width:0; display:flex; align-items:center; gap:12px; padding:10px 0; text-align:left; }
   .pick span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .pick span small { display:block; }
+  .pick span small { display:block; white-space:normal; }
   .pick .due { color:var(--bad); font-weight:500; }
   .pick img, .pick .blank { flex:none; width:40px; height:40px; border-radius:4px; object-fit:cover; }
   .pick .blank { background:var(--fill); color:var(--soft); font-size:13px; font-weight:400; }
