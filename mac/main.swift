@@ -116,8 +116,11 @@ final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelega
     }
 
     func loadExtension() async throws {
-        // WebKit crashes on a folder address without a final slash, which isDirectory adds.
-        let found = try await WKWebExtension(resourceBaseURL: Bundle.main.resourceURL!.appending(path: "extension", directoryHint: .isDirectory))
+        // WebKit crashes unless this is a complete file address with a final slash. Bundle.resourceURL is a relative one.
+        let folder = URL(filePath: Bundle.main.bundlePath, directoryHint: .isDirectory).absoluteURL
+            .appending(path: "Contents/Resources/extension", directoryHint: .isDirectory)
+        if CommandLine.arguments.contains("--check") { print("note extension at \(folder.relativeString), base \(String(describing: folder.baseURL))") }
+        let found = try await WKWebExtension(resourceBaseURL: folder)
         let context = WKWebExtensionContext(for: found)
         context.uniqueIdentifier = "enough"
         // The extension ships inside the app, so what its manifest asks for is granted here.
