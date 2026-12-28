@@ -19,7 +19,7 @@ const cleanDraft = d => ({
   id: d.id, account: typeof d.account === 'string' ? d.account : null, caption: String(d.caption ?? '').slice(0, CAPTION_MAX),
   ratio: Object.hasOwn(RATIOS, d.ratio) ? d.ratio : 'Original', fit: d.fit === true, at: Number.isFinite(d.at) ? d.at : null,
   thumb: isJpeg(d.thumb) ? d.thumb : '',
-  media: list(d.media).filter(m => isJpeg(m?.src) && m.w > 0 && m.h > 0).slice(0, MEDIA_MAX).map(m => ({ src: m.src, w: +m.w, h: +m.h, x: between(m.x), y: between(m.y) })),
+  media: list(d.media).filter(m => isJpeg(m?.src) && m.w > 0 && m.h > 0).slice(0, MEDIA_MAX).map(m => ({ src: m.src, w: +m.w, h: +m.h, x: between(m.x), y: between(m.y), alt: typeof m.alt === 'string' ? m.alt.slice(0, ALT_MAX) : '' })),
 });
 
 // Adds what is missing and never replaces what is already here.

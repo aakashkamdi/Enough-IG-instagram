@@ -1,6 +1,6 @@
 // The composer: prepare media and caption here, then hand both to Instagram's own upload window. You press Share.
 const RATIOS = { Original: 0, Square: 1, Portrait: 4 / 5, Landscape: 1.91 };
-const CAPTION_MAX = 2200, MEDIA_MAX = 10;
+const CAPTION_MAX = 2200, MEDIA_MAX = 10, ALT_MAX = 1000;
 let composer = null, drafts = [], templates = [];
 
 const refreshDrafts = async () => { ({ drafts, templates } = await ask({ do: 'library' }) ?? { drafts, templates }); render(); };
@@ -110,6 +110,7 @@ function openComposer(draft = {}) {
       el('div', { className: 'chips' },
         c.media.length > 1 && chip('Move left', false, () => move(-1)), c.media.length > 1 && chip('Move right', false, () => move(1)),
         chip('Remove', false, () => { URL.revokeObjectURL(c.media.splice(selected, 1)[0].url); selected = Math.max(0, selected - 1); dirty = true; paint(); })),
+      altField(),
     ].filter(Boolean) : []));
     status.replaceChildren(...(message ? [el('div', { className: 'note', textContent: message })] : []));
     foot.replaceChildren(...(sent ? [
@@ -121,6 +122,17 @@ function openComposer(draft = {}) {
       el('button', { type: 'button', className: 'add', textContent: 'Save draft', onclick: async () => { if (await save()) close(); } }),
     ]));
     paintCaption();
+  }
+
+  // For people who use a screen reader. Instagram has no alt text for videos.
+  function altField() {
+    const m = c.media[selected], photos = c.media.filter(x => !x.video);
+    if (m.video) return;
+    const missing = el('p', { className: 'hint' });
+    const count = () => { const n = photos.filter(x => !x.alt?.trim()).length; missing.textContent = n && n < photos.length ? `${n} more photo${n > 1 ? 's have' : ' has'} no alt text yet.` : ''; };
+    count();
+    return el('div', {}, el('h2', { textContent: photos.length > 1 ? `Alt text for photo ${selected + 1}` : 'Alt text' }),
+      el('textarea', { value: m.alt || '', rows: 2, maxLength: ALT_MAX, placeholder: 'Describe this photo for people who can’t see it', ariaLabel: `Alt text for photo ${selected + 1}`, oninput: e => { m.alt = e.target.value; dirty = true; count(); } }), missing);
   }
 
   function paintCaption() {
@@ -141,7 +153,7 @@ function openComposer(draft = {}) {
   async function save() {
     if (c.media.some(m => m.video) && !confirm('Drafts can’t keep videos. Save the photos and caption, and add the video again later?')) return false;
     const photos = c.media.filter(m => !m.video);
-    const media = await Promise.all(photos.map(async ({ blob, w, h, x, y }) => ({ src: await toDataUrl(blob), w, h, x, y })));
+    const media = await Promise.all(photos.map(async ({ blob, w, h, x, y, alt = '' }) => ({ src: await toDataUrl(blob), w, h, x, y, alt })));
     let thumb = '';
     if (photos[0]) {
       const p = photos[0], s = 120 / Math.min(p.w, p.h);
@@ -167,7 +179,7 @@ function openComposer(draft = {}) {
     try {
       const blobs = await Promise.all(c.media.map(m => finished(m, RATIOS[c.ratio], c.fit)));
       const files = blobs.map((b, i) => new File([b], `outbox-${i + 1}.${b.type === 'video/quicktime' ? 'mov' : b.type.startsWith('video/') ? 'mp4' : 'jpg'}`, { type: b.type }));
-      sent = await handOver(files, caption.value.trim());
+      sent = await handOver(files, caption.value.trim(), c.media.map(m => m.video ? null : (m.alt || '').trim()));
       message = sent ? '' : 'Instagram’s upload window didn’t open. Everything is still here, so try again. If it keeps happening, reload the page after saving the draft.';
     } catch (error) {
       console.error(error);
@@ -225,7 +237,7 @@ const press = name => {
 };
 
 // shortcut: finds the sidebar's create button by its English label, add other languages if the Instagram UI isn't in English
-async function handOver(files, text) {
+async function handOver(files, text, alts) {
   const before = new Set(document.querySelectorAll('[role=dialog]')); // such as Instagram's own notification prompt
   const dialog = () => [...document.querySelectorAll('[role=dialog]')].some(d => !before.has(d));
   posting = { guard: true, say: `Posting as ${label(account())}. ${text ? 'Enough fills in your caption. ' : ''}Check each step, then press Share.`,
@@ -244,12 +256,20 @@ async function handOver(files, text) {
     input.files = transfer.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
 
-    let filled = !text;
+    let filled = !text, described = !alts.some(Boolean);
     for (let gone = 0; gone < 5;) { // the window blinks between steps, so only a lasting absence means it closed
       await wait(300);
       gone = dialog() ? 0 : gone + 1;
       const box = !filled && document.querySelector('[role=dialog] [contenteditable=true]');
       if (box) { filled = true; await fillCaption(box, text); }
+      if (!described && document.querySelector('[role=dialog] [contenteditable=true]')) {
+        described = true;
+        if (!await fillAlt(alts) && dialog()) {
+          posting.say = 'Enough couldn’t fill in your alt text. Paste it under Accessibility, then press Share.';
+          posting.buttons.push(['Copy alt text', e => navigator.clipboard.writeText(alts.filter(Boolean).join('\n')).then(() => { e.target.textContent = 'Copied'; })]);
+          render();
+        }
+      }
     }
     return true;
   } finally {
@@ -270,6 +290,23 @@ addEventListener('click', e => {
   posting.confirm = { yes: () => { posting.guard = false; close(); button.click(); }, no: close };
   render();
 }, true);
+
+// Instagram keeps alt text in a folded Accessibility section, with one field per photo.
+// shortcut: finds both by their English labels, add other languages if the Instagram UI isn't in English
+async function fillAlt(alts) {
+  const fields = () => [...document.querySelectorAll('[role=dialog] :is(input, textarea)')].filter(x => /alt text/i.test(x.placeholder));
+  if (!fields().length) [...document.querySelectorAll('[role=dialog] :is(span, div, button):not(:has(*))')].find(x => x.textContent.trim() === 'Accessibility')?.click();
+  for (let i = 0; i < 12 && !fields().length; i++) await wait(250);
+  const found = fields(), photos = alts.filter(a => a !== null);
+  const wanted = found.length === alts.length ? alts : found.length === photos.length ? photos : null; // never guess which photo a field is for
+  if (!wanted) return false;
+  found.forEach((field, i) => {
+    if (!wanted[i]) return;
+    field.value = wanted[i];
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  return true;
+}
 
 async function fillCaption(box, text) {
   const data = new DataTransfer();

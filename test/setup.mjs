@@ -36,7 +36,10 @@ const server = https.createServer({ key: fs.readFileSync(tmp + '/k'), cert: fs.r
         window.got = f.map((x, n) => [x.type, b[n].width, b[n].height]);
         const box = document.createElement('div'); box.contentEditable = 'true'; box.id = 'cap';
         box.onpaste = e => { e.preventDefault(); box.textContent = e.clipboardData.getData('text/plain'); };
-        const s = document.createElement('button'); s.id = 'share'; s.textContent = 'Share'; s.onclick = () => { window.shared = (window.shared || 0) + 1; d.remove(); }; d.append(box, s);
+        const s = document.createElement('button'); s.id = 'share'; s.textContent = 'Share'; s.onclick = () => { window.shared = (window.shared || 0) + 1; d.remove(); }; const acc = document.createElement('div'); acc.setAttribute('role', 'button'); acc.append(Object.assign(document.createElement('span'), { textContent: 'Accessibility' }));
+        window.alts = f.map(() => '');
+        acc.onclick = () => { if (!window.noAlt) f.forEach((_, n) => { const a = document.createElement('input'); a.placeholder = 'Write alt text...'; a.oninput = () => { window.alts[n] = a.value; }; d.append(a); }); };
+        d.append(box, s, acc);
       };
     }
     const load = q => { const x = new XMLHttpRequest(); x.open('POST', '/graphql/query' + q); x.send(); };

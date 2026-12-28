@@ -8,7 +8,7 @@ A Chrome extension for people who want to post on Instagram but not spend the ev
 
 - **Blocks** the home feed, Explore, Reels, and other people's profiles, posts and stories.
 - **Favourites** still get through: Instagram's own Favourites feed, without stories, ads or suggestions.
-- **Post** from a proper composer: crop, reorder, reuse saved text, keep and duplicate drafts, set reminders. The toolbar button shows how many planned posts are due. Enough hands the files and caption to Instagram's upload window. You press Share, and confirm which account it goes out from.
+- **Post** from a proper composer: crop, reorder, write alt text for each photo, reuse saved text, keep and duplicate drafts, set reminders. The toolbar button shows how many planned posts are due. Enough hands the files and caption to Instagram's upload window. You press Share, and confirm which account it goes out from.
 - **Switch accounts** in one click. Each login is remembered on your computer. A post or draft stays with the account it was started on.
 - **Password** for saved logins, if you want one. They're encrypted on your computer and lock when Chrome closes.
 - **Daily limit** for Favourites, if you want one. When the minutes run out, they're gone until tomorrow.

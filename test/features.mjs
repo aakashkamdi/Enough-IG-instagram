@@ -47,5 +47,16 @@ await restore(JSON.stringify({ ...backup, drafts: [...backup.drafts, nasty, { id
 assert.deepEqual(Object.keys(await stored('drafts')).sort(), [id, 'nasty'].sort()); assert.ok(!JSON.stringify(await stored('draft:nasty')).includes('evil')); assert.equal((await stored('draft:nasty')).ratio, 'Original');
 assert.deepEqual(await stored('people'), [{ name: 'bad.person', done: { 111: 'Blocked' } }]); assert.ok((await stored('topics')).includes('Pottery')); assert.deepEqual(await stored('templates'), backup.templates);
 await page.locator('.pick', { hasText: 'Kiln day' }).click(); await page.locator('.thumbs img').waitFor(); pass('a backup restores fully, and bad entries are dropped');
+
+await page.getByLabel('Alt text for photo 1').fill('Teal bowl on a shelf');
+await page.locator('.panel input[type=file]').first().setInputFiles(picture('c.png', 300, 300, 'orange')); await page.getByText('Alt text for photo 2').waitFor(); await page.getByText('1 more photo has no alt text yet').waitFor();
+await shot('alt'); await page.getByRole('button', { name: 'Save draft' }).click(); await page.locator('.pick', { hasText: 'Kiln day' }).click(); await page.locator('.thumbs img').nth(1).waitFor();
+assert.equal(await page.getByLabel('Alt text for photo 1').inputValue(), 'Teal bowl on a shelf');
+await page.getByRole('button', { name: 'Show photo 2' }).click(); await page.getByLabel('Alt text for photo 2').fill('Orange plate');
+await page.getByRole('button', { name: 'Continue as @maker.one' }).click(); await page.waitForFunction(() => window.alts?.[1]);
+assert.deepEqual(await page.evaluate(() => alts), ['Teal bowl on a shelf', 'Orange plate']); assert.match(await page.locator('#cap').textContent(), /Kiln day/);
+await page.click('#share'); await page.getByRole('button', { name: 'Post as @maker.one' }).click(); await page.getByRole('button', { name: /^Not yet/ }).click();
+await page.evaluate(() => { window.noAlt = true; }); await page.getByRole('button', { name: 'Continue as @maker.one' }).click(); await page.getByRole('button', { name: 'Copy alt text' }).waitFor({ timeout: 8000 });
+pass('alt text is kept in drafts and handed to Instagram, or offered to copy');
 assert.deepEqual(extraRequests, []); pass('no requests of its own to Instagram');
 await done();
