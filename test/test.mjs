@@ -32,7 +32,7 @@ await await page.getByText('Did it go out?').waitFor(); await isBlocked(true);
 pass('composer crops, hands over photos and caption, and Share waits for you to confirm the account');
 await page.getByRole('button', { name: /^Not yet/ }).click();
 await page.getByLabel('Remind me to post at').fill('2031-01-05T08:30'); await page.getByRole('button', { name: 'Save draft' }).click();
-await page.getByText('Reminder').waitFor();
+await page.getByText(/^Reminder /).waitFor();
 const [worker] = ctx.serviceWorkers(); assert.equal((await worker.evaluate(() => chrome.alarms.getAll())).length, 1);
 await page.reload(); await page.getByRole('button', { name: /Sunday long run/ }).click();
 await page.locator('.thumbs img').nth(1).waitFor(); assert.match(await page.getByLabel('Caption', { exact: true }).inputValue(), /#pune/);

@@ -90,5 +90,18 @@ await page.evaluate(() => history.pushState({}, '', '/stories/pushy/1/')); await
 await worker.evaluate(() => chrome.storage.local.set({ limit: 5, spent: { day: new Date().toDateString(), seconds: 300 } })); await closed('/stories/good.friend/'); await page.getByText('That’s enough Favourites for today').waitFor();
 await go('/'); await page.locator('.tabs').waitFor(); await page.setViewportSize({ width: 390, height: 1500 }); await shot('stories');
 pass('stories open only from Favourites, only when switched on, and within the daily limit');
+
+await worker.evaluate(() => { const ago = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.toDateString(); }; return chrome.storage.local.set({ limit: 0, spent: { day: ago(1), seconds: 600, past: { [ago(3)]: 1500, [ago(9)]: 6000 } } }); });
+await go('/?variant=favorites'); await page.locator('#fav').waitFor({ state: 'visible' });
+for (let i = 0; i < 30 && (await stored('spent')).day !== new Date().toDateString(); i++) await page.waitForTimeout(300);
+await go('/'); await page.locator('.week').waitFor(); assert.deepEqual(await page.locator('.week small:first-child').allTextContents(), ['', '', '', '25', '', '10', '']); await shot('week');
+await page.getByLabel('Close Favourites at night').selectOption('22'); await page.waitForTimeout(300); assert.equal(await stored('night'), 22);
+await worker.evaluate(() => chrome.storage.local.set({ night: Math.max(1, new Date().getHours()) }));
+await go('/?variant=favorites'); await page.getByText('Favourites are closed for the night').waitFor(); await isBlocked(true); await closed('/stories/good.friend/');
+await worker.evaluate(() => chrome.storage.local.set({ night: 0 })); pass('Favourites close at night, and the week adds up');
+await page.goto('about:blank'); await go('/#outbox-new'); await page.locator('.owner').waitFor(); const at = page.getByLabel('Remind me to post at');
+await page.getByRole('button', { name: 'Tomorrow, 9 am' }).click(); const next = new Date(); next.setDate(next.getDate() + 1);
+assert.equal(await at.inputValue(), `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}T09:00`);
+await page.getByRole('button', { name: 'No reminder' }).click(); assert.equal(await at.inputValue(), ''); pass('quick reminders fill in the date');
 assert.deepEqual(extraRequests, []); pass('no requests of its own to Instagram');
 await done();

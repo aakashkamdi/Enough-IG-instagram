@@ -21,7 +21,7 @@ Mockups using Enough's real screens, with made-up accounts.
 - **Post** from a proper composer: crop, rotate, split a wide photo into slides, reorder, write alt text for each photo, reuse saved text, keep and duplicate drafts, set reminders. The toolbar button, or the Dock icon in the Mac app, shows how many planned posts are due. Start a post from anywhere in Chrome with Alt+Shift+N, or ⌘N in the Mac app. Enough hands the files and caption to Instagram's upload window. You press Share, and confirm which account it goes out from.
 - **Switch accounts** in one click. Each login is remembered on your computer. A post or draft stays with the account it was started on.
 - **Password** for saved logins, if you want one. They're encrypted on your computer and lock when Chrome closes.
-- **Daily limit** for Favourites, if you want one. When the minutes run out, they're gone until tomorrow. The start screen shows today's minutes either way.
+- **Daily limit** for Favourites, if you want one. When the minutes run out, they're gone until tomorrow. The start screen shows your minutes for the last seven days either way. You can also close Favourites every night, from the hour you pick until 6 am.
 - **Trending** as text: captions, hashtags and audio from Explore, with no pictures. Where Chrome's on-device summariser is available, it can write a short summary. Keep your own list of topics.
 - **People** you add are hidden from Favourites, trends, comments, notifications and chats. Block and Restrict open Instagram's own menu, and you confirm there.
 - **Back up** drafts, saved text, topics and hidden people to a file, and restore them on another computer. Logins are never in the file.

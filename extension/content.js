@@ -27,10 +27,12 @@ function isAllowed() {
 // The one feed that gets through: Instagram's own list of accounts you picked as Favourites.
 const wantsFavourites = () => Boolean(state?.active) && !path().length && new URLSearchParams(location.search).get('variant') === 'favorites';
 const timeUp = () => state?.left === 0;
-const isFavourites = () => wantsFavourites() && !timeUp();
+const isNight = () => Boolean(state?.night) && (new Date().getHours() >= state.night || new Date().getHours() < 6);
+const isClosed = () => timeUp() || isNight();
+const isFavourites = () => wantsFavourites() && !isClosed();
 // Off unless you switch it on. When Instagram moves on to someone outside your Favourites, the address changes and it closes.
 const friends = () => (account()?.friends || []).filter(n => !hiddenNames().includes(n));
-const isFriendStory = () => Boolean(state?.stories) && path()[0] === 'stories' && !timeUp() && friends().includes(path()[1]?.toLowerCase());
+const isFriendStory = () => Boolean(state?.stories) && path()[0] === 'stories' && !isClosed() && friends().includes(path()[1]?.toLowerCase());
 const barText = () => 'Only your Favourites' + (state.limit ? ` · ${Math.ceil(state.left / 60)} min left today` : '');
 
 // Counts only while Favourites or a friend's story is on screen. Updates the text in place, so nothing you are using loses focus.
@@ -43,7 +45,7 @@ setInterval(async () => {
   const next = await ask({ do: 'spend', seconds: TICK });
   if (!next) return;
   state = next;
-  if (timeUp()) return gate();
+  if (isClosed()) return gate();
   const text = root.querySelector('.bar span');
   if (text && favourites) text.textContent = barText();
 }, TICK * 1000);
@@ -251,6 +253,10 @@ sheet.replaceSync(`
   .switch input:checked { background:#248a3d; }
   .switch input:checked::before { transform:translateX(20px); }
 
+  .week { display:grid; grid-template-columns:repeat(7,1fr); align-items:end; margin-top:16px; text-align:center; }
+  .week b { display:block; width:60%; max-width:32px; margin:4px auto 6px; border-radius:5px; background:var(--soft); }
+  .week div:last-child b { background:var(--dot); }
+
   /* lists */
   .links { display:block; border-radius:12px; overflow:hidden; background:var(--fill); }
   .links > * { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:48px; padding:8px 14px; font-size:16px; text-align:left; }
@@ -367,7 +373,7 @@ const add = () => change({ do: 'add' });
 function render() {
   if (!state) return;
   const a = account();
-  const notice = note || (state.stuck && 'An account switch was interrupted. Unlock your saved logins to finish undoing it.') || (blocked && (wantsFavourites() || path()[0] === 'stories') && timeUp() && 'That’s enough Favourites for today. They’re back tomorrow.');
+  const notice = note || (state.stuck && 'An account switch was interrupted. Unlock your saved logins to finish undoing it.') || (blocked && (wantsFavourites() || path()[0] === 'stories') && (isNight() ? 'Favourites are closed for the night. They’re back at 6 am.' : timeUp() && 'That’s enough Favourites for today. They’re back tomorrow.'));
   const message = notice && el('div', { className: 'note', role: 'status', textContent: notice });
   if (posting?.confirm) {
     const yes = el('button', { className: 'main', textContent: `Post as ${label(a)}`, onclick: posting.confirm.yes });
@@ -428,7 +434,7 @@ function render() {
         el('button', { textContent: 'People to hide or block', onclick: openPeople }),
         el('a', { href: '/your_activity/photos_and_videos/posts/', textContent: 'Manage posts' }),
         el('a', { href: '/ad_tools/', textContent: 'Dashboard' })),
-      state.stories && storyTray(), limitPicker(), storySwitch(), lockButton(), backupButtons()] : [])), a?.name && tabs('/'));
+      state.stories && storyTray(), limitPicker(), nightPicker(), storySwitch(), lockButton(), backupButtons()] : [])), a?.name && tabs('/'));
   if (a?.name) {
     panel.ondragover = e => e.preventDefault();
     panel.ondrop = e => { e.preventDefault(); if (e.dataTransfer.files.length) openComposer().addFiles([...e.dataTransfer.files]); };
@@ -440,7 +446,23 @@ function limitPicker() {
   const select = el('select', { ariaLabel: 'Favourites time limit', onchange: async () => update(await ask({ do: 'limit', limit: Number(select.value) })) },
     ...[0, 5, 10, 20, 30, 60].map(n => el('option', { value: n, textContent: n ? `${n} minutes a day` : 'No limit', selected: n === state.limit })));
   return el('section', {}, el('h2', { textContent: 'Favourites time limit' }), select,
-    state.spent >= 60 && el('p', { className: 'hint', textContent: `${Math.floor(state.spent / 60)} min in Favourites today` }));
+    state.spent >= 60 && el('p', { className: 'hint', textContent: `${Math.floor(state.spent / 60)} min in Favourites today` }),
+    state.week.some(d => d.seconds >= 60) && weekChart());
+}
+
+function weekChart() {
+  const minutes = state.week.map(d => Math.floor(d.seconds / 60)), most = Math.max(...minutes);
+  return el('div', { className: 'week' }, ...state.week.map((d, i) => {
+    const bar = el('b'), date = new Date(d.day);
+    bar.style.height = `${Math.max(2, minutes[i] / most * 56)}px`;
+    return el('div', {}, el('small', { textContent: minutes[i] || '' }), bar, el('small', { textContent: date.toLocaleDateString([], { weekday: 'short' }) }));
+  }));
+}
+
+function nightPicker() {
+  const select = el('select', { ariaLabel: 'Close Favourites at night', onchange: async () => update(await ask({ do: 'night', night: Number(select.value) })) },
+    ...[0, 20, 21, 22, 23].map(n => el('option', { value: n, textContent: n ? `From ${n - 12} pm to 6 am` : 'Never', selected: n === state.night })));
+  return el('section', {}, el('h2', { textContent: 'Close Favourites at night' }), select);
 }
 
 function storySwitch() {

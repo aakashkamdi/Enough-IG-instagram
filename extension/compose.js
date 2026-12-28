@@ -64,6 +64,12 @@ function openComposer(draft = {}) {
   const picker = el('input', { type: 'file', accept: 'image/*,video/mp4,video/quicktime', multiple: true, hidden: true, onchange: () => { addFiles([...picker.files]); picker.value = ''; } });
   const when = el('input', { type: 'datetime-local', ariaLabel: 'Remind me to post at' });
   if (c.at) when.value = new Date(c.at - new Date(c.at).getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+  // Today's evening is left out once it has passed.
+  const quick = [['Tonight, 7 pm', 0, 19], ['Tomorrow, 9 am', 1, 9], ['In a week, 9 am', 7, 9]].map(([name, days, hour]) => {
+    const at = new Date(); at.setDate(at.getDate() + days); at.setHours(hour, 0, 0, 0);
+    return at > Date.now() && [name, at.getTime()];
+  }).filter(Boolean);
+  const plan = at => { c.at = at; when.value = at ? new Date(at - new Date(at).getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : ''; dirty = true; };
   when.onchange = () => { c.at = when.value ? new Date(when.value).getTime() : null; dirty = true; };
 
   const stage = el('div'), controls = el('div'), counter = el('span', { className: 'soft' }), saved = el('div', { className: 'chips' });
@@ -226,6 +232,7 @@ function openComposer(draft = {}) {
         el('h2', { textContent: 'Posting as' }), el('div', { className: 'owner' }, avatar(account()), el('span', { textContent: label(account()) })),
         el('h2', {}, 'Caption ', counter), caption, saved,
         el('h2', { textContent: 'Remind me to post' }), when,
+        el('div', { className: 'chips' }, ...quick.map(([name, at]) => chip(name, false, () => plan(at))), chip('No reminder', false, () => plan(null))),
         foot))));
   node.ondragover = e => e.preventDefault();
   node.ondrop = e => { e.preventDefault(); addFiles([...e.dataTransfer.files]); };

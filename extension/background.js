@@ -36,10 +36,16 @@ let queue = Promise.resolve();
 const run = job => (queue = queue.then(() => job(), () => job()));
 
 const TOPICS = ['Running', 'Fitness', 'Cycling', 'Travel', 'Food', 'Comedy', 'Fashion', 'Music', 'Tech', 'Movies'];
-const load = async () => ({ accounts: {}, active: null, people: [], topics: TOPICS, limit: 0, spent: {}, stories: false, ...(await chrome.storage.local.get(['accounts', 'active', 'people', 'topics', 'limit', 'spent', 'stories'])) });
+const load = async () => ({ accounts: {}, active: null, people: [], topics: TOPICS, limit: 0, spent: {}, stories: false, night: 0, ...(await chrome.storage.local.get(['accounts', 'active', 'people', 'topics', 'limit', 'spent', 'stories', 'night'])) });
 
 // Seconds of Favourites used since midnight, on this computer's clock.
 const spentToday = spent => spent.day === new Date().toDateString() ? spent.seconds : 0;
+// The last seven days, today last.
+const spentWeek = spent => Array.from({ length: 7 }, (_, i) => {
+  const date = new Date(); date.setDate(date.getDate() - 6 + i);
+  const day = date.toDateString();
+  return { day, seconds: (day === spent.day ? spent.seconds : spent.past?.[day]) || 0 };
+});
 
 async function liveLogin() {
   const cookies = (await chrome.cookies.getAll({ domain: 'instagram.com' })).filter(c => !DEVICE.has(c.name));
@@ -69,9 +75,9 @@ async function capture() {
 }
 
 async function publicState() {
-  const { accounts, active, people, topics, limit, spent, stories } = await load();
+  const { accounts, active, people, topics, limit, spent, stories, night } = await load();
   const lock = await lockState(), stuck = lock === 'locked' && Boolean((await chrome.storage.local.get('unfinished')).unfinished);
-  return { active, lock, stuck, people, topics, limit, stories, spent: spentToday(spent), left: limit ? Math.max(0, limit * 60 - spentToday(spent)) : null, accounts: Object.values(accounts).map(({ cookies, ...rest }) => rest) };
+  return { active, lock, stuck, people, topics, limit, stories, night, week: spentWeek(spent), spent: spentToday(spent), left: limit ? Math.max(0, limit * 60 - spentToday(spent)) : null, accounts: Object.values(accounts).map(({ cookies, ...rest }) => rest) };
 }
 
 const address = c => `https://${c.domain.replace(/^\./, '')}${c.path}`;
@@ -224,6 +230,12 @@ Object.assign(actions, {
     return publicState();
   },
 
+  // The hour Favourites close until 6 in the morning. 0 means never.
+  async night({ night }) {
+    await chrome.storage.local.set({ night });
+    return publicState();
+  },
+
   // People seen in an account's Favourites, latest first.
   // shortcut: someone you drop from Favourites stays until 30 others push them out, read Instagram's own list if that matters
   async friends({ id, names }) {
@@ -237,7 +249,7 @@ Object.assign(actions, {
 
   async spend({ seconds }) {
     const { spent } = await load();
-    await chrome.storage.local.set({ spent: { day: new Date().toDateString(), seconds: spentToday(spent) + seconds } });
+    await chrome.storage.local.set({ spent: { day: new Date().toDateString(), seconds: spentToday(spent) + seconds, past: Object.fromEntries(spentWeek(spent).map(d => [d.day, d.seconds])) } });
     return publicState();
   },
 
