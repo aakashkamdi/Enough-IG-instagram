@@ -411,6 +411,7 @@ function render() {
     ...(a?.name ? [draftList(),
       el('h2', { textContent: 'Go to' }), el('nav', { className: 'links', ariaLabel: 'Go to' },
         el('a', { href: '/?variant=favorites', textContent: 'Favourites' }),
+        el('a', { href: `/stories/${a.name}/`, textContent: 'My story' }),
         el('button', { textContent: 'People to hide or block', onclick: openPeople }),
         el('a', { href: '/your_activity/photos_and_videos/posts/', textContent: 'Manage posts' }),
         el('a', { href: '/ad_tools/', textContent: 'Dashboard' })),

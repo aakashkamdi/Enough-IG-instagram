@@ -58,7 +58,7 @@ await check('/?variant=following', true);
 await go('/?variant=favorites&empty=1'); await page.getByText('No posts from your Favourites yet').waitFor({ timeout: 12000 });
 pass('favourites show, strangers, ads and stories stay hidden'); await go('/'); await page.locator('.card').waitFor();
 const links = await page.locator(':is(.links, .tabs, .pairs) a').evaluateAll(as => as.map(a => a.getAttribute('href')).filter(h => !['/', '/explore/', '/?variant=favorites'].includes(h)));
-assert.equal(links.length, 6);
+assert.equal(links.length, 7); assert.ok(links.some(l => /^\/stories\/maker[._]\w+\/$/.test(l)));
 for (const l of links) await check(l, false);
 pass('profile is shown and every manage link opens'); await go('/'); await page.locator('.card').waitFor();
 await page.setViewportSize({ width: 380, height: 700 }); await shot('narrow'); await page.setViewportSize({ width: 1280, height: 720 });

@@ -35,6 +35,10 @@ Mockups using Enough's real screens, with made-up accounts. The reminder in the 
 
 Needs Chrome 116 or later, and Instagram set to English.
 
+### Instagram Plus
+
+Enough doesn't unlock Instagram's paid features. If you subscribe, whatever Instagram offers you on its website for your own story, profile and posts stays available. Other people's stories stay closed, so Story Preview and Super Hearts aren't.
+
 ### Mac app (preview)
 
 [Download it](https://github.com/aakashkamdi/Enough-IG-instagram/releases/download/mac-preview/Enough-mac.zip), or build it with `mac/build.sh` (needs Xcode 16.3 or later). It is the same extension inside a small WebKit app, for Macs with Apple silicon on macOS 15.4 or later. It isn't signed by Apple, so the first time, open it, close the warning, and click Open Anyway in System Settings under Privacy & Security.
