@@ -216,7 +216,7 @@ final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelega
 }
 
 setvbuf(stdout, nil, _IONBF, 0)
-let app = App()
+let app = MainActor.assumeIsolated { App() }
 NSApplication.shared.delegate = app
 NSApplication.shared.setActivationPolicy(.regular)
 NSApplication.shared.run()
