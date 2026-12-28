@@ -1,0 +1,25 @@
+name: Website
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**', 'extension/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: pages
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      # The download is packed from the same commit, so it is always the latest version.
+      - run: git archive --format=zip --prefix=enough/ -o docs/enough-chrome.zip HEAD:extension
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: docs }
+      - id: deploy
+        uses: actions/deploy-pages@v4

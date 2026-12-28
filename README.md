@@ -18,9 +18,9 @@ A Chrome extension for people who want to post on Instagram but not spend the ev
 
 ## Install
 
-1. Download this repository and unzip it.
+1. [Download Enough for Chrome](https://aakashkamdi.github.io/Enough-IG-instagram/) and unzip it. Or download this repository and use its `extension` folder.
 2. Open `chrome://extensions` and turn on Developer mode.
-3. Click Load unpacked and choose the `extension` folder.
+3. Click Load unpacked and choose the `enough` folder.
 4. Reload any Instagram tabs.
 
 Needs Chrome 116 or later, and Instagram set to English.
