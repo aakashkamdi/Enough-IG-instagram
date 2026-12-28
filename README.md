@@ -24,6 +24,8 @@ Mockups using Enough's real screens, with made-up accounts.
 - **Daily limit** for Favourites, if you want one. When the minutes run out, they're gone until tomorrow. The start screen shows your minutes for the last seven days either way. You can also close Favourites every night, from the hour you pick until 6 am.
 - **Trending** as text: captions, hashtags and audio from Explore, with no pictures. Where Chrome's on-device summariser is available, it can write a short summary. Keep your own list of topics.
 - **People** you add are hidden from Favourites, trends, comments, notifications and chats. Block and Restrict open Instagram's own menu, and you confirm there.
+- **Grid preview**: your drafts on top of your profile's pictures, in the order you planned them.
+- **Who follows you back**, read on your computer from the data export Instagram gives you. It never opens or scrolls your follower list. The names of your followers are kept on your computer, so next time it can show who left.
 - **Back up** drafts, saved text, topics and hidden people to a file, and restore them on another computer. Logins are never in the file.
 
 ## Install

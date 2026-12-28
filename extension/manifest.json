@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Enough: post to Instagram, skip the scroll",
   "short_name": "Enough",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "Instagram without the scroll. Post, plan and switch accounts. Only your Favourites get through.",
   "minimum_chrome_version": "116",
   "permissions": ["cookies", "storage", "unlimitedStorage", "alarms", "notifications"],
@@ -15,7 +15,7 @@
     "run_at": "document_start"
   }, {
     "matches": ["https://www.instagram.com/*"],
-    "js": ["content.js", "compose.js", "trends.js", "people.js", "backup.js"],
+    "js": ["content.js", "compose.js", "trends.js", "people.js", "plus.js", "backup.js"],
     "css": ["block.css"],
     "run_at": "document_start"
   }],

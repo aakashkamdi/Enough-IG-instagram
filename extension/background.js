@@ -145,7 +145,7 @@ const actions = {
 
   async forget({ id }) {
     const { accounts, active } = await load();
-    if (id !== active) delete accounts[id];
+    if (id !== active) { delete accounts[id]; await chrome.storage.local.remove('followers:' + id); }
     await chrome.storage.local.set({ accounts });
     return publicState();
   },
@@ -245,6 +245,20 @@ Object.assign(actions, {
       await chrome.storage.local.set({ accounts });
     }
     return publicState();
+  },
+
+  // Your own profile's pictures, for the grid preview.
+  async grid({ id, grid }) {
+    const { accounts } = await load();
+    if (accounts[id]) { accounts[id].grid = grid; await chrome.storage.local.set({ accounts }); }
+    return publicState();
+  },
+
+  // Keeps the latest list of followers and gives back the one before.
+  async followers({ id, names }) {
+    const key = 'followers:' + id, before = (await chrome.storage.local.get(key))[key];
+    await chrome.storage.local.set({ [key]: { at: Date.now(), names } });
+    return before || {};
   },
 
   async spend({ seconds }) {

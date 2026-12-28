@@ -190,8 +190,8 @@ function openComposer(draft = {}) {
     const media = await Promise.all(photos.map(async ({ blob, w, h, x, y, alt = '' }) => ({ src: await toDataUrl(blob), w, h, x, y, alt })));
     let thumb = '';
     if (photos[0]) {
-      const p = photos[0], s = 120 / Math.min(p.w, p.h);
-      thumb = await toDataUrl(await draw(await createImageBitmap(p.blob), 120, 120, [(120 - p.w * s) / 2, (120 - p.h * s) / 2, p.w * s, p.h * s]));
+      const p = photos[0], s = Math.max(270 / p.w, 360 / p.h); // 3:4, like the profile grid
+      thumb = await toDataUrl(await draw(await createImageBitmap(p.blob), 270, 360, [(270 - p.w * s) / 2, (360 - p.h * s) / 2, p.w * s, p.h * s]));
     }
     const done = await ask({ do: 'saveDraft', draft: { id: c.id, account: owner, caption: caption.value, ratio: c.ratio, fit: c.fit, at: c.at, media, thumb } });
     if (!done) { say('The draft couldn’t be saved. Try again before you close this tab.'); return false; }

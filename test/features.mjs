@@ -103,5 +103,30 @@ await page.goto('about:blank'); await go('/#outbox-new'); await page.locator('.o
 await page.getByRole('button', { name: 'Tomorrow, 9 am' }).click(); const next = new Date(); next.setDate(next.getDate() + 1);
 assert.equal(await at.inputValue(), `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}T09:00`);
 await page.getByRole('button', { name: 'No reminder' }).click(); assert.equal(await at.inputValue(), ''); pass('quick reminders fill in the date');
+
+await go('/maker.one/'); for (let i = 0; i < 30 && !(await stored('accounts'))[111].grid; i++) await page.waitForTimeout(200);
+await go('/'); await page.getByRole('button', { name: 'Grid preview' }).click(); await page.locator('.grid > div img').nth(1).waitFor();
+assert.equal(await page.locator('.grid > div').count(), 2); assert.equal(await page.locator('.grid > button').count(), 1); await shot('grid');
+await page.getByRole('button', { name: 'Draft: Kiln day' }).click(); await page.locator('.owner').waitFor(); await page.getByRole('button', { name: 'Close' }).click(); pass('drafts show on top of your own grid');
+const dir = fs.mkdtempSync(`${process.env.TMPDIR || '/tmp'}/enough-export-`);
+fs.writeFileSync(dir + '/make.py', `
+import json, sys, zipfile
+one = lambda n: {"title": "", "string_list_data": [{"href": "https://www.instagram.com/" + n, "value": n, "timestamp": 1}]}
+new = lambda n: {"title": n, "string_list_data": [{"href": "https://www.instagram.com/_u/" + n, "timestamp": 1}]}
+def make(f, followers):
+    z = zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED); base = "connections/followers_and_following/"
+    z.writestr("media/big.bin", b"x" * 300000); z.writestr(base + "followers_1.json", json.dumps([one(n) for n in followers[:2]]))
+    z.writestr(base + "followers_2.json", json.dumps([one(n) for n in followers[2:]]), zipfile.ZIP_STORED)
+    z.writestr(base + "following.json", json.dumps({"relationships_following": [new("friend_a"), new("star"), new("<b>bad")]})); z.close()
+d = sys.argv[1]
+make(d + "/one.zip", ["friend_a", "fan", "leaver"]); make(d + "/two.zip", ["friend_a", "fan", "newcomer"])
+zipfile.ZipFile(d + "/html.zip", "w").writestr("connections/followers_and_following/followers_1.html", "<p>")
+`); execSync(`python3 ${dir}/make.py ${dir}`);
+await page.getByRole('button', { name: 'Who follows you back' }).click(); const pickZip = f => page.getByLabel('Instagram export').setInputFiles(`${dir}/${f}`);
+const groups = () => page.locator('[role=status] section').evaluateAll(all => all.map(s => [s.querySelector('h2').textContent.replace(/since .* \(/, '('), ...[...s.querySelectorAll('.who')].map(w => w.textContent)]));
+await pickZip('html.zip'); await page.getByText('weren’t in there').waitFor();
+await pickZip('one.zip'); await page.getByText('Don’t follow you back (1)').waitFor(); assert.deepEqual(await groups(), [['Don’t follow you back (1)', '@star'], ['You don’t follow back (2)', '@fan', '@leaver']]);
+await pickZip('two.zip'); await page.getByText('@newcomer').waitFor(); assert.deepEqual((await groups())[0], ['Gone (1)', '@leaver']); await shot('follows');
+fs.rmSync(dir, { recursive: true }); pass('who follows you back comes from the export alone, and shows who left');
 assert.deepEqual(extraRequests, []); pass('no requests of its own to Instagram');
 await done();

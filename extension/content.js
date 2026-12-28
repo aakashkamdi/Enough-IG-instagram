@@ -292,7 +292,7 @@ sheet.replaceSync(`
   .counts { flex:1; display:flex; justify-content:space-around; font-size:14px; text-align:center; }
   .counts b { display:block; font-size:18px; line-height:1.2; }
   .pairs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:14px; }
-  .pairs .add { padding:8px 12px; border-radius:10px; }
+  .pairs > * { padding:8px 12px; border-radius:10px; }
   .bio { margin-top:6px; font-size:14px; white-space:pre-line; }
 
   /* on top of Instagram */
@@ -329,6 +329,15 @@ sheet.replaceSync(`
   .thumbs img, .thumbs video { width:100%; height:100%; object-fit:cover; display:block; }
   .preview { margin:12px 0 0; font-size:14px; color:var(--ink); white-space:pre-line; overflow-wrap:anywhere; }
   .foot { display:grid; gap:8px; margin-top:28px; }
+
+  /* grid preview, who follows you back */
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:2px; margin:0 -16px 12px; }
+  .grid > * { position:relative; aspect-ratio:3/4; background:var(--fill); }
+  .grid img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .grid small { position:absolute; left:6px; bottom:6px; padding:2px 8px; border-radius:99px; background:rgb(0 0 0/.7); color:#fff; }
+  .how { margin:0 0 16px; padding-left:20px; font-size:15px; line-height:1.5; }
+  .how li { margin-bottom:6px; }
+  .gap { margin-top:16px; }
 
   /* trends */
   .topic { margin-top:32px; }
@@ -431,6 +440,8 @@ function render() {
       el('h2', { textContent: 'Go to' }), el('nav', { className: 'links', ariaLabel: 'Go to' },
         el('a', { href: '/?variant=favorites', textContent: 'Favourites' }),
         el('a', { href: `/stories/${a.name}/`, textContent: 'My story' }),
+        el('button', { textContent: 'Grid preview', onclick: openGrid }),
+        el('button', { textContent: 'Who follows you back', onclick: openFollows }),
         el('button', { textContent: 'People to hide or block', onclick: openPeople }),
         el('a', { href: '/your_activity/photos_and_videos/posts/', textContent: 'Manage posts' }),
         el('a', { href: '/ad_tools/', textContent: 'Dashboard' })),

@@ -1,6 +1,6 @@
 // People you don't want to see. Names you add are hidden wherever Enough can hide them, and Block or Restrict is a click away.
 const NAME = /^[a-z0-9._]{1,30}$/i;
-let people = null;
+let people = null; // the open screen: this one, or one from plus.js
 
 const hiddenNames = () => (state?.people || []).map(p => p.name.toLowerCase());
 const mentions = text => {
