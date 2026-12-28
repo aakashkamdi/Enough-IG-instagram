@@ -1,6 +1,7 @@
 // A small browser for one site: Instagram, with the Enough extension loaded on top by WebKit. Needs macOS 15.4.
 import AppKit
 import UniformTypeIdentifiers
+import UserNotifications
 import WebKit
 
 let home = URL(string: "https://www.instagram.com/")!
@@ -94,7 +95,7 @@ final class Browser: NSObject, WKWebExtensionTab, WKWebExtensionWindow, WKNaviga
 }
 
 @MainActor
-final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelegate {
+final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelegate, UNUserNotificationCenterDelegate {
     // Fixed ids, so logins and drafts are found again after a restart. The self-check has its own and never sees real ones.
     static let checking = CommandLine.arguments.contains("--check")
     static let profile = UUID(uuidString: checking ? "0C3A7E1B-5D0B-4C5B-8A37-2D9B8E2F6A11" : "6B1F0C52-3E0B-4B7E-9C55-0E0A9B7B1D10")!
@@ -109,10 +110,11 @@ final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelega
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = menu()
+        UNUserNotificationCenter.current().delegate = self // before launch ends, or a click that starts the app is lost
         Task {
             do {
                 try await loadExtension()
-                if Self.checking { await check() } else { open(home); NSApp.activate() }
+                if Self.checking { await check() } else { open(clicked ?? home); NSApp.activate() }
             } catch {
                 print("FAIL \(error)")
                 if Self.checking { exit(1) }
@@ -175,6 +177,53 @@ final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelega
     }
     func webExtensionController(_ controller: WKWebExtensionController, openNewTabUsing configuration: WKWebExtension.TabConfiguration, for context: WKWebExtensionContext, completionHandler: @escaping ((any WKWebExtensionTab)?, (any Error)?) -> Void) {
         completionHandler(open(configuration.url), nil)
+    }
+
+    // MARK: reminders. macOS keeps them, so they appear even when Enough is closed.
+
+    static let reminderPrefix = checking ? "check." : "reminder."
+    var reminders: [UNNotificationRequest] = []
+    var clicked: URL? // a reminder that started the app, opened once the extension is ready
+    var saidOff = false
+
+    func webExtensionController(_ controller: WKWebExtensionController, sendMessage message: Any, toApplicationWithIdentifier application: String?, for context: WKWebExtensionContext, replyHandler: @escaping (Any?, (any Error)?) -> Void) {
+        let list = (message as? [String: Any])?["reminders"] as? [[String: Any]] ?? []
+        reminders = list.compactMap { item in
+            guard let id = item["id"] as? String, let at = item["at"] as? Double else { return nil }
+            let content = UNMutableNotificationContent()
+            content.title = item["title"] as? String ?? "Time to post"
+            content.body = item["message"] as? String ?? ""
+            content.sound = .default
+            content.userInfo = ["draft": id]
+            let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: Date(timeIntervalSince1970: at / 1000))
+            return UNNotificationRequest(identifier: Self.reminderPrefix + id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false))
+        }
+        replyHandler(true, nil) // saving a draft shouldn't wait for the permission question
+        Task { await schedule() }
+    }
+
+    private func schedule() async {
+        let center = UNUserNotificationCenter.current()
+        if !reminders.isEmpty {
+            // Provisional needs no answer, so the self-check can use it.
+            let allowed = (try? await center.requestAuthorization(options: Self.checking ? [.alert, .sound, .provisional] : [.alert, .sound])) ?? false
+            if !allowed && !saidOff && !Self.checking {
+                saidOff = true
+                let alert = NSAlert()
+                alert.messageText = "Reminders are turned off"
+                alert.informativeText = "To be told when it’s time to post, allow notifications for Enough in System Settings, under Notifications."
+                alert.runModal()
+            }
+        }
+        let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(Self.reminderPrefix) }
+        center.removePendingNotificationRequests(withIdentifiers: old)
+        for request in reminders { center.add(request) { if let error = $0 { print("note reminder not set: \(error)") } } }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .list, .sound] }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let id = response.notification.request.content.userInfo["draft"] as? String, let url = URL(string: "https://www.instagram.com/#outbox=\(id)") else { return }
+        if context?.isLoaded == true && !browsers.isEmpty { open(url); NSApp.activate() } else { clicked = url }
     }
 
     // MARK: app
@@ -243,6 +292,17 @@ final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelega
             for row in found where row[0] as? String == "kept" { print(row[1] as? Bool == true ? "note saved data kept" : "note no saved data yet") }
             for row in found where row[0] as? String != "kept" { expect(row[0] as? String ?? "?", row[1] as? Bool == true, row[2]) }
         } catch { expect("Enough's own page runs", false, error) }
+        let center = UNUserNotificationCenter.current()
+        var pending: [String] = []
+        for _ in 0..<20 where pending != ["check.kept"] {
+            try? await Task.sleep(for: .milliseconds(500))
+            pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("check.") }
+        }
+        expect("macOS holds the reminder, and not the deleted one", pending == ["check.kept"], pending)
+        center.removePendingNotificationRequests(withIdentifiers: pending)
+        let delivered = await center.deliveredNotifications().map(\.request.identifier)
+        expect("a due reminder is shown", delivered.contains("check.soon"), delivered)
+        center.removeDeliveredNotifications(withIdentifiers: ["check.soon"])
         for error in context?.errors ?? [] { print("note \(error.localizedDescription)") }
         exit(failed ? 1 : 0)
     }

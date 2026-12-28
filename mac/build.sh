@@ -12,8 +12,11 @@ lipo -create build/Enough-arm64 build/Enough-x86_64 -output "$app/MacOS/Enough"
 mkdir build/Enough.iconset
 cp ../extension/icon128.png build/Enough.iconset/icon_128x128.png
 iconutil -c icns build/Enough.iconset -o "$app/Resources/Enough.icns"
+cp -R ../extension "$app/Resources/extension"
+# Only here: in Chrome this permission would show people a warning for something it never uses.
+sed -i '' 's/"permissions": \[/&"nativeMessaging", /' "$app/Resources/extension/manifest.json"
+grep -q nativeMessaging "$app/Resources/extension/manifest.json"
 cp Info.plist "$app/"
 cp check.js "$app/Resources/"
-cp -R ../extension "$app/Resources/extension"
 codesign --force --sign - build/Enough.app
 echo "Built mac/build/Enough.app"

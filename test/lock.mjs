@@ -44,5 +44,8 @@ await worker.evaluate(() => run(() => actions.saveDraft({ draft: { id: 'due', ac
 await page.reload(); await page.getByRole('button', { name: 'Duplicate draft' }).click(); await page.locator('.pick', { hasText: 'Due now' }).nth(1).waitFor();
 assert.equal(await page.getByText('No date', { exact: true }).count(), 1); assert.equal(await badge(), '1'); await shot('drafts'); pass('a draft can be duplicated, without its reminder');
 await page.locator('.row', { has: page.locator('.due') }).getByRole('button', { name: 'Delete draft' }).click(); await page.locator('.due').waitFor({ state: 'detached' }); assert.equal(await badge(), ''); pass('the toolbar button counts posts that are due');
+assert.deepEqual(await worker.evaluate(() => [reminder({ account: '111', caption: ' First line\nsecond' }, { 111: { name: 'maker.one' } }), reminder({ account: 'x', caption: '' }, {})]),
+  [{ title: 'Time to post as @maker.one', message: 'First line' }, { title: 'Time to post', message: 'Your planned post is ready.' }]);
+assert.equal(await worker.evaluate(() => typeof chrome.runtime.sendNativeMessage), 'undefined'); pass('reminders name the account, and Chrome gets no native messaging');
 assert.deepEqual(extraRequests, []); pass('no requests of its own to Instagram');
 await done();

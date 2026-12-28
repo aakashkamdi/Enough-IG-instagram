@@ -285,19 +285,30 @@ async function badge() {
   const { drafts = {} } = await chrome.storage.local.get('drafts');
   const due = Object.values(drafts).filter(d => d.at && d.at <= Date.now()).length;
   await chrome.action.setBadgeText({ text: due ? String(due) : '' });
+  await tellMac();
+}
+
+const reminder = (draft, accounts) => {
+  const owner = accounts[draft.account]?.name;
+  return { title: owner ? `Time to post as @${owner}` : 'Time to post', message: draft.caption.trim().split('\n')[0].slice(0, 120) || 'Your planned post is ready.' };
+};
+
+// Only the Mac app has native messaging. macOS gets the whole list each time, so it can remind you while Enough is closed.
+async function tellMac() {
+  if (!chrome.runtime.sendNativeMessage) return;
+  const { drafts = {} } = await chrome.storage.local.get('drafts'), { accounts } = await load();
+  const reminders = Object.values(drafts).filter(d => d.at > Date.now()).map(d => ({ id: d.id, at: d.at, ...reminder(d, accounts) }));
+  await chrome.runtime.sendNativeMessage('enough', { reminders }).catch(console.error);
 }
 chrome.action.setBadgeBackgroundColor({ color: '#e5341d' });
 badge();
 
 chrome.alarms.onAlarm.addListener(async ({ name }) => {
   await badge();
+  if (chrome.runtime.sendNativeMessage) return; // the Mac app has already told macOS
   const draft = (await chrome.storage.local.get('drafts')).drafts?.[name.slice(6)];
   if (!draft) return;
-  const owner = (await load()).accounts[draft.account]?.name;
-  chrome.notifications?.create(name, {
-    type: 'basic', iconUrl: 'icon128.png', title: owner ? `Time to post as @${owner}` : 'Time to post', requireInteraction: true,
-    message: draft.caption.trim().split('\n')[0].slice(0, 120) || 'Your planned post is ready.',
-  });
+  chrome.notifications?.create(name, { type: 'basic', iconUrl: 'icon128.png', requireInteraction: true, ...reminder(draft, (await load()).accounts) });
 });
 
 // The Mac app's WebKit may lack notifications and cookie events. Logins are still saved on every page load.
