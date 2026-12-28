@@ -135,15 +135,20 @@ final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelega
         for pattern in found.allRequestedMatchPatterns { context.setPermissionStatus(.grantedExplicitly, for: pattern) }
         controller.delegate = self
         try controller.load(context)
+        try await context.loadBackgroundContent() // a page that opens before this is ready gets no answer and stays blank
         self.context = context
     }
 
     @discardableResult
     func open(_ url: URL?) -> Browser {
-        var configuration = WKWebViewConfiguration()
-        if let url, let context, url.scheme == context.baseURL.scheme, let own = context.webViewConfiguration { configuration = own }
-        configuration.websiteDataStore = store
-        configuration.webExtensionController = controller
+        let configuration: WKWebViewConfiguration
+        if let url, let context, url.scheme == context.baseURL.scheme, let own = context.webViewConfiguration {
+            configuration = own // Enough's own pages come fully set up, and WebKit refuses changes
+        } else {
+            configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = store
+            configuration.webExtensionController = controller
+        }
         configuration.applicationNameForUserAgent = "Version/18.4 Safari/605.1.15" // without a version, sites treat WebKit as unsupported
         let browser = Browser(app: self, configuration: configuration)
         let front = NSApp.keyWindow
