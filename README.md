@@ -37,7 +37,7 @@ Needs Chrome 116 or later, and Instagram set to English.
 
 ### Instagram Plus
 
-Enough doesn't unlock Instagram's paid features. If you subscribe, whatever Instagram offers you on its website for your own story, profile and posts stays available. Other people's stories stay closed, so Story Preview and Super Hearts aren't.
+Enough doesn't unlock Instagram's paid features. If you subscribe, whatever Instagram offers you on its website for your own story, profile and posts stays available. For Story Preview and Super Hearts, switch on Stories from Favourites on the start screen. It's off at first, opens stories only from people seen in your Favourites, and counts towards your daily limit.
 
 ### Mac app (preview)
 

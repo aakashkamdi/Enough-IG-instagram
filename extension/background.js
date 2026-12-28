@@ -36,7 +36,7 @@ let queue = Promise.resolve();
 const run = job => (queue = queue.then(() => job(), () => job()));
 
 const TOPICS = ['Running', 'Fitness', 'Cycling', 'Travel', 'Food', 'Comedy', 'Fashion', 'Music', 'Tech', 'Movies'];
-const load = async () => ({ accounts: {}, active: null, people: [], topics: TOPICS, limit: 0, spent: {}, ...(await chrome.storage.local.get(['accounts', 'active', 'people', 'topics', 'limit', 'spent'])) });
+const load = async () => ({ accounts: {}, active: null, people: [], topics: TOPICS, limit: 0, spent: {}, stories: false, ...(await chrome.storage.local.get(['accounts', 'active', 'people', 'topics', 'limit', 'spent', 'stories'])) });
 
 // Seconds of Favourites used since midnight, on this computer's clock.
 const spentToday = spent => spent.day === new Date().toDateString() ? spent.seconds : 0;
@@ -69,9 +69,9 @@ async function capture() {
 }
 
 async function publicState() {
-  const { accounts, active, people, topics, limit, spent } = await load();
+  const { accounts, active, people, topics, limit, spent, stories } = await load();
   const lock = await lockState(), stuck = lock === 'locked' && Boolean((await chrome.storage.local.get('unfinished')).unfinished);
-  return { active, lock, stuck, people, topics, limit, spent: spentToday(spent), left: limit ? Math.max(0, limit * 60 - spentToday(spent)) : null, accounts: Object.values(accounts).map(({ cookies, ...rest }) => rest) };
+  return { active, lock, stuck, people, topics, limit, stories, spent: spentToday(spent), left: limit ? Math.max(0, limit * 60 - spentToday(spent)) : null, accounts: Object.values(accounts).map(({ cookies, ...rest }) => rest) };
 }
 
 const address = c => `https://${c.domain.replace(/^\./, '')}${c.path}`;
@@ -216,6 +216,22 @@ Object.assign(actions, {
   // Minutes of Favourites a day. 0 means no limit.
   async limit({ limit }) {
     await chrome.storage.local.set({ limit });
+    return publicState();
+  },
+
+  async stories({ on }) {
+    await chrome.storage.local.set({ stories: on });
+    return publicState();
+  },
+
+  // People seen in an account's Favourites, latest first.
+  // shortcut: someone you drop from Favourites stays until 30 others push them out, read Instagram's own list if that matters
+  async friends({ id, names }) {
+    const { accounts } = await load();
+    if (accounts[id]) {
+      accounts[id].friends = [...new Set([...names, ...(accounts[id].friends || [])])].slice(0, 30);
+      await chrome.storage.local.set({ accounts });
+    }
     return publicState();
   },
 

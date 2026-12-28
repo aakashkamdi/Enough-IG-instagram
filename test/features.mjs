@@ -71,13 +71,24 @@ assert.deepEqual(await page.evaluate(() => got), [['image/jpeg', 750, 1000]]); p
 await page.goto('about:blank'); await go('/#outbox-new'); await page.locator('.owner').waitFor();
 const wide = `${process.env.TMPDIR || '/tmp'}/enough-wide-${process.pid}.png`;
 execSync(`python3 -c "from PIL import Image; a=Image.new('RGB',(900,300),'red'); a.paste('lime',(300,0,600,300)); a.paste('blue',(600,0,900,300)); a.save('${wide}')"`);
-await page.locator('.panel input[type=file]').first().setInputFiles(wide); fs.rmSync(wide);
-await page.getByRole('button', { name: 'Split into 3 slides' }).click(); await page.locator('.thumbs img').nth(2).waitFor(); assert.equal(await page.getByRole('button', { name: /^Split into/ }).count(), 0);
+await page.locator('.panel input[type=file]').first().setInputFiles(wide);
+await page.getByRole('button', { name: 'Split into 3 slides' }).click(); await page.locator('.thumbs img').nth(2).waitFor(); fs.rmSync(wide); assert.equal(await page.getByRole('button', { name: /^Split into/ }).count(), 0);
 const colour = () => page.locator('.shot').evaluate(async img => { await img.decode(); const x = new OffscreenCanvas(1, 1).getContext('2d'); x.drawImage(img, img.naturalWidth / 2, img.naturalHeight / 2, 1, 1, 0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3).map(v => v > 128 ? 1 : 0).join(''); });
 const slides = []; for (const n of [1, 2, 3]) { await page.getByRole('button', { name: `Show photo ${n}` }).click(); slides.push(await colour()); }
 assert.deepEqual(slides, ['100', '010', '001']);
 await page.locator('.panel input[type=file]').first().setInputFiles(picture('e.png', 800, 600, 'teal')); await page.locator('.thumbs img').nth(3).waitFor();
 await page.getByRole('button', { name: 'Rotate' }).click(); await page.waitForFunction(() => { const i = document.querySelector('outbox-ui').shadowRoot.querySelector('.shot'); return i.naturalWidth === 600 && i.naturalHeight === 800; });
 pass('a wide photo splits into slides in order, and photos rotate');
+
+const closed = async p => { await page.goto('about:blank'); await go(p); await page.locator('.tabs').waitFor(); await isBlocked(true); };
+await go('/?variant=favorites'); await page.locator('#fav').waitFor({ state: 'visible' });
+for (let i = 0; i < 30 && !JSON.stringify(await stored('accounts')).includes('good.friend'); i++) await page.waitForTimeout(300);
+assert.deepEqual((await stored('accounts'))[111].friends, ['good.friend']);
+await closed('/stories/good.friend/1/'); await go('/'); await page.getByRole('switch', { name: 'Stories from Favourites' }).click();
+await page.getByRole('link', { name: 'Story from @good.friend' }).click(); await page.locator('.dock').waitFor(); await isBlocked(false); assert.equal(new URL(page.url()).pathname, '/stories/good.friend/');
+await page.evaluate(() => history.pushState({}, '', '/stories/pushy/1/')); await isBlocked(true); await closed('/stories/pushy/'); await closed('/good.friend/');
+await worker.evaluate(() => chrome.storage.local.set({ limit: 5, spent: { day: new Date().toDateString(), seconds: 300 } })); await closed('/stories/good.friend/'); await page.getByText('That’s enough Favourites for today').waitFor();
+await go('/'); await page.locator('.tabs').waitFor(); await page.setViewportSize({ width: 390, height: 1500 }); await shot('stories');
+pass('stories open only from Favourites, only when switched on, and within the daily limit');
 assert.deepEqual(extraRequests, []); pass('no requests of its own to Instagram');
 await done();

@@ -19,7 +19,7 @@ function isAllowed() {
   if (ALLOWED.has(first)) return true;
   if (!me) return false;
   if (first.toLowerCase() === me) return second !== 'saved';
-  if (first === 'stories') return second === me || (second === 'highlights' && mine.has(third));
+  if (first === 'stories') return second === me || isFriendStory() || (second === 'highlights' && mine.has(third));
   // Collaborations on your grid open under the other person's name.
   return ((first === 'p' || first === 'reel') && mine.has(second)) || ((second === 'p' || second === 'reel') && mine.has(third));
 }
@@ -28,12 +28,18 @@ function isAllowed() {
 const wantsFavourites = () => Boolean(state?.active) && !path().length && new URLSearchParams(location.search).get('variant') === 'favorites';
 const timeUp = () => state?.left === 0;
 const isFavourites = () => wantsFavourites() && !timeUp();
+// Off unless you switch it on. When Instagram moves on to someone outside your Favourites, the address changes and it closes.
+const friends = () => (account()?.friends || []).filter(n => !hiddenNames().includes(n));
+const isFriendStory = () => Boolean(state?.stories) && path()[0] === 'stories' && !timeUp() && friends().includes(path()[1]?.toLowerCase());
 const barText = () => 'Only your Favourites' + (state.limit ? ` · ${Math.ceil(state.left / 60)} min left today` : '');
 
-// Counts only while Favourites is on screen. Updates the text in place, so nothing you are using loses focus.
+// Counts only while Favourites or a friend's story is on screen. Updates the text in place, so nothing you are using loses focus.
 const TICK = 5;
 setInterval(async () => {
-  if (!favourites || document.hidden) return;
+  if (!(favourites || isFriendStory()) || document.hidden) return;
+  // Read here rather than as posts arrive, so a late Follow button has had time to rule them out.
+  const names = favourites ? [...document.querySelectorAll('article[data-outbox-ok]')].map(post => [...post.querySelectorAll('a[href]')].map(a => a.getAttribute('href').match(/^\/([\w.]{1,30})\/$/)?.[1].toLowerCase()).find(Boolean)).filter(Boolean) : [];
+  if (names.some(n => !account().friends?.includes(n))) await ask({ do: 'friends', id: state.active, names });
   const next = await ask({ do: 'spend', seconds: TICK });
   if (!next) return;
   state = next;
@@ -239,6 +245,12 @@ sheet.replaceSync(`
   form :is(.main, .add) { width:auto; }
   .ask { margin-top:12px; max-width:380px; }
 
+  .switch { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:48px; padding:8px 14px; border-radius:12px; background:var(--fill); font-size:16px; cursor:pointer; }
+  .switch input { appearance:none; flex:none; width:50px; height:30px; padding:2px; border:0; border-radius:99px; background:var(--soft); cursor:pointer; }
+  .switch input::before { content:''; display:block; width:26px; height:26px; border-radius:50%; background:#fff; transition:transform .2s; }
+  .switch input:checked { background:#248a3d; }
+  .switch input:checked::before { transform:translateX(20px); }
+
   /* lists */
   .links { display:block; border-radius:12px; overflow:hidden; background:var(--fill); }
   .links > * { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:48px; padding:8px 14px; font-size:16px; text-align:left; }
@@ -260,7 +272,7 @@ sheet.replaceSync(`
   /* accounts */
   .faces { display:flex; align-items:flex-start; gap:6px; margin:0 -16px 16px; padding:0 10px 4px; overflow-x:auto; scrollbar-width:none; }
   .faces > div { flex:none; display:grid; justify-items:center; width:92px; }
-  .faces > div > button:first-child { width:100%; display:grid; justify-items:center; gap:3px; }
+  .faces > div > :is(button, a):first-child { width:100%; display:grid; justify-items:center; gap:3px; }
   .faces i { width:64px; height:64px; margin:5px 0 6px; font-size:22px; }
   .faces [aria-current] i { box-shadow:0 0 0 3px var(--bg), 0 0 0 5px var(--dot); overflow:visible; }
   .faces i img { border-radius:50%; }
@@ -280,6 +292,7 @@ sheet.replaceSync(`
   /* on top of Instagram */
   .dock, .bar { position:fixed; top:12px; z-index:2147483645; display:flex; align-items:center; background:var(--glass); backdrop-filter:blur(20px); color:var(--ink); border:1px solid var(--line); border-radius:24px; }
   .dock { right:12px; gap:6px; padding:6px; }
+  .dock.low { top:auto; bottom:12px; } /* clear of the story's own close button */
   .dock button { border-radius:50%; opacity:.55; }
   .dock button:hover, .dock button[aria-current] { opacity:1; }
   .dock button[aria-current] i { box-shadow:0 0 0 2px var(--bg), 0 0 0 3px var(--ink); overflow:visible; }
@@ -354,7 +367,7 @@ const add = () => change({ do: 'add' });
 function render() {
   if (!state) return;
   const a = account();
-  const notice = note || (state.stuck && 'An account switch was interrupted. Unlock your saved logins to finish undoing it.') || (wantsFavourites() && timeUp() && 'That’s enough Favourites for today. They’re back tomorrow.');
+  const notice = note || (state.stuck && 'An account switch was interrupted. Unlock your saved logins to finish undoing it.') || (blocked && (wantsFavourites() || path()[0] === 'stories') && timeUp() && 'That’s enough Favourites for today. They’re back tomorrow.');
   const message = notice && el('div', { className: 'note', role: 'status', textContent: notice });
   if (posting?.confirm) {
     const yes = el('button', { className: 'main', textContent: `Post as ${label(a)}`, onclick: posting.confirm.yes });
@@ -378,7 +391,7 @@ function render() {
   }
   if (!blocked) {
     if (!state.accounts.length) return root.replaceChildren();
-    const dock = el('div', { className: 'dock' }, ...state.accounts.map(x => {
+    const dock = el('div', { className: 'dock' + (path()[0] === 'stories' ? ' low' : '') }, ...state.accounts.map(x => {
       const title = x.id === state.active ? `${label(x)}, current account` : x.expired ? `Log in to ${label(x)} again` : `Switch to ${label(x)}`;
       const b = el('button', { title, ariaLabel: title, onclick: () => pick(x) }, avatar(x));
       if (x.id === state.active) b.setAttribute('aria-current', 'true');
@@ -415,7 +428,7 @@ function render() {
         el('button', { textContent: 'People to hide or block', onclick: openPeople }),
         el('a', { href: '/your_activity/photos_and_videos/posts/', textContent: 'Manage posts' }),
         el('a', { href: '/ad_tools/', textContent: 'Dashboard' })),
-      limitPicker(), lockButton(), backupButtons()] : [])), a?.name && tabs('/'));
+      state.stories && storyTray(), limitPicker(), storySwitch(), lockButton(), backupButtons()] : [])), a?.name && tabs('/'));
   if (a?.name) {
     panel.ondragover = e => e.preventDefault();
     panel.ondrop = e => { e.preventDefault(); if (e.dataTransfer.files.length) openComposer().addFiles([...e.dataTransfer.files]); };
@@ -429,6 +442,17 @@ function limitPicker() {
   return el('section', {}, el('h2', { textContent: 'Favourites time limit' }), select,
     state.spent >= 60 && el('p', { className: 'hint', textContent: `${Math.floor(state.spent / 60)} min in Favourites today` }));
 }
+
+function storySwitch() {
+  const box = el('input', { type: 'checkbox', checked: state.stories, onchange: async () => update(await ask({ do: 'stories', on: box.checked })) });
+  box.setAttribute('role', 'switch');
+  return el('section', {}, el('h2', { textContent: 'Stories' }), el('label', { className: 'switch' }, 'Stories from Favourites', box),
+    el('p', { className: 'hint', textContent: 'Time in them counts towards your limit. People can see that you watched, unless you use Story Preview in Instagram Plus.' }));
+}
+
+const storyTray = () => el('section', {}, el('h2', { textContent: 'Stories from Favourites' }), friends().length
+  ? el('div', { className: 'faces' }, ...friends().map(name => el('div', {}, el('a', { href: `/stories/${name}/`, ariaLabel: `Story from @${name}` }, avatar({ name }), el('span', { textContent: name })))))
+  : el('p', { className: 'hint', textContent: 'Open Favourites for a few seconds, and the people in it show up here.' }));
 
 function lockButton() {
   const text = { none: 'Protect them with a password', locked: 'Unlock to switch accounts', open: 'Password settings' }[state.lock];
