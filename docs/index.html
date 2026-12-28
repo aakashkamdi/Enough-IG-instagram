@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Enough for Instagram</title>
-<meta name="description" content="A free, open source Chrome extension for posting to Instagram without the scroll. Everything stays on your computer.">
+<meta name="description" content="A free, open source Chrome extension and Mac app for posting to Instagram without the scroll. Everything stays on your computer.">
 <meta property="og:title" content="Enough: Instagram without the scroll">
 <meta property="og:description" content="Post, plan and switch accounts. The feed, Explore and Reels stay closed.">
 <meta property="og:image" content="https://aakashkamdi.github.io/Enough-IG-instagram/icon.png">
@@ -79,9 +79,9 @@ footer h2 { margin-bottom:12px; }
       <p>Post, plan and switch accounts. The feed, Explore and Reels stay closed, and only your Favourites get through.</p>
       <div class="get">
         <a class="button" href="enough-chrome.zip" download>Download for Chrome</a>
-        <a class="button wait" href="#mac">Mac app: not ready yet</a>
+        <a class="button wait" href="https://github.com/aakashkamdi/Enough-IG-instagram/releases/download/mac-preview/Enough-mac.zip">Download Mac preview</a>
       </div>
-      <small>Free and open source. Needs Chrome 116 or later, and Instagram in English. <a href="#install">How to install</a></small>
+      <small>Free and open source. Needs Chrome 116 or macOS 15.4, and Instagram in English. How to install: <a href="#install">Chrome</a>, <a href="#mac">Mac</a></small>
     </div>
   </div>
   <div class="shot"><img src="start.webp" width="2000" height="1520" alt="Enough’s start screen: two accounts to switch between, a New post button, one draft with a reminder, and links to Favourites, messages and your profile."></div>
@@ -124,13 +124,19 @@ footer h2 { margin-bottom:12px; }
 <section class="band"><div class="in split">
   <div><h2>It stays on your computer</h2></div>
   <div style="display:grid;gap:16px">
-    <p>There’s no server, no sign-up and no analytics. Drafts, saved text and logins are kept in Chrome’s storage on your computer.</p>
+    <p>There’s no server, no sign-up and no analytics. Drafts, saved text and logins are kept on your computer, by Chrome or the Mac app.</p>
     <p>To switch accounts, Enough saves each account’s Instagram login. Set a password to encrypt those copies. Without one they aren’t encrypted, so don’t use Enough on a shared computer.</p>
   </div>
   <div id="mac"><h2>Mac app</h2></div>
   <div style="display:grid;gap:16px">
-    <p>A native Mac app is being built, with Instagram in its own window and Enough on top. The first version still crashes when it opens, so there’s nothing to download yet. It will need macOS 15.4 or later.</p>
-    <p><a href="https://github.com/aakashkamdi/Enough-IG-instagram/tree/mac-prototype/mac">Follow the work on GitHub</a></p>
+    <p>Instagram in its own window, with Enough on top. This is an early version: it passes its automatic checks, but it’s new, so expect rough edges. Reminders don’t pop up in it yet. It needs macOS 15.4 or later, on Intel or Apple Silicon.</p>
+    <p>Apple hasn’t checked or signed it, so your Mac will stop it the first time:</p>
+    <ol class="limits">
+      <li>Unzip the download and move Enough to your Applications folder.</li>
+      <li>Open it, and close the warning.</li>
+      <li>In System Settings, open Privacy &amp; Security, scroll down and click Open Anyway.</li>
+    </ol>
+    <p><a href="https://github.com/aakashkamdi/Enough-IG-instagram/releases/download/mac-preview/Enough-mac.zip">Download the Mac preview</a>, or <a href="https://github.com/aakashkamdi/Enough-IG-instagram/tree/main/mac">build it yourself</a></p>
   </div>
   <div><h2>Good to know</h2></div>
   <ul class="limits">

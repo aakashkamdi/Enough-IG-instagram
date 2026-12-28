@@ -25,9 +25,15 @@ A Chrome extension for people who want to post on Instagram but not spend the ev
 
 Needs Chrome 116 or later, and Instagram set to English.
 
+### Mac app (preview)
+
+[Download it](https://github.com/aakashkamdi/Enough-IG-instagram/releases/download/mac-preview/Enough-mac.zip), or build it with `mac/build.sh` (needs Xcode 16.3 or later). It is the same extension inside a small WebKit app, for macOS 15.4 or later. It isn't signed by Apple, so the first time, open it, close the warning, and click Open Anyway in System Settings under Privacy & Security.
+
+Reminders don't pop up in the Mac app yet, and drafts and logins aren't shared with Chrome. Use a backup file to move drafts.
+
 ## Privacy
 
-No server, no analytics, no accounts. Everything stays in Chrome's storage on your computer.
+No server, no analytics, no accounts. Everything stays on your computer, in Chrome's storage or the Mac app's.
 
 To switch accounts, Enough saves each account's Instagram login cookies there. Unless you set a password they are not encrypted, so anyone with access to your computer account could copy them. With one, they're sealed with AES-GCM and a key made from your password (PBKDF2), and need it again each time Chrome restarts. There is no way to recover a forgotten password: you log in to each account again.
 
@@ -65,7 +71,9 @@ Plain JavaScript, no build step. The tests run the extension in Chromium against
 cd test && npm install playwright && npx playwright install chromium && node test.mjs && node features.mjs && node lock.mjs
 ```
 
-It also needs `openssl`, and Python with Pillow for the test images.
+They also need `openssl`, and Python with Pillow for the test images.
+
+`mac/build/Enough.app/Contents/MacOS/Enough --check` tests the Mac app, in a profile of its own.
 
 ## Licence
 
