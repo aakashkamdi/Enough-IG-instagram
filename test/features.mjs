@@ -1,6 +1,7 @@
 // Daily limit, topics, hashtag count, backup. Run: npm i playwright && node features.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { execSync } from 'node:child_process';
 import { ctx, done, extraRequests, go, isBlocked, page, pass, picture, shot } from './setup.mjs';
 
 await go('/accounts/onetap/?as=111'); await page.getByTitle('@maker.one, current account').waitFor();
@@ -66,5 +67,17 @@ await page.goto('about:blank'); await go('/#outbox-new'); await page.locator('.o
 await page.locator('.panel input[type=file]').first().setInputFiles(picture('d.png', 1000, 1000, 'teal')); await page.getByRole('button', { name: 'Tall' }).click();
 await page.getByRole('button', { name: 'Continue as @maker.one' }).click(); await page.waitForFunction(() => window.got);
 assert.deepEqual(await page.evaluate(() => got), [['image/jpeg', 750, 1000]]); pass('the New post shortcut opens the composer, 3:4 crops, and minutes today are shown');
+
+await page.goto('about:blank'); await go('/#outbox-new'); await page.locator('.owner').waitFor();
+const wide = `${process.env.TMPDIR || '/tmp'}/enough-wide-${process.pid}.png`;
+execSync(`python3 -c "from PIL import Image; a=Image.new('RGB',(900,300),'red'); a.paste('lime',(300,0,600,300)); a.paste('blue',(600,0,900,300)); a.save('${wide}')"`);
+await page.locator('.panel input[type=file]').first().setInputFiles(wide); fs.rmSync(wide);
+await page.getByRole('button', { name: 'Split into 3 slides' }).click(); await page.locator('.thumbs img').nth(2).waitFor(); assert.equal(await page.getByRole('button', { name: /^Split into/ }).count(), 0);
+const colour = () => page.locator('.shot').evaluate(async img => { await img.decode(); const x = new OffscreenCanvas(1, 1).getContext('2d'); x.drawImage(img, img.naturalWidth / 2, img.naturalHeight / 2, 1, 1, 0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3).map(v => v > 128 ? 1 : 0).join(''); });
+const slides = []; for (const n of [1, 2, 3]) { await page.getByRole('button', { name: `Show photo ${n}` }).click(); slides.push(await colour()); }
+assert.deepEqual(slides, ['100', '010', '001']);
+await page.locator('.panel input[type=file]').first().setInputFiles(picture('e.png', 800, 600, 'teal')); await page.locator('.thumbs img').nth(3).waitFor();
+await page.getByRole('button', { name: 'Rotate' }).click(); await page.waitForFunction(() => { const i = document.querySelector('outbox-ui').shadowRoot.querySelector('.shot'); return i.naturalWidth === 600 && i.naturalHeight === 800; });
+pass('a wide photo splits into slides in order, and photos rotate');
 assert.deepEqual(extraRequests, []); pass('no requests of its own to Instagram');
 await done();

@@ -2,15 +2,15 @@ name: Mac app
 on:
   push:
     paths: ['mac/**', 'extension/**', '.github/workflows/mac.yml']
+# A newer push replaces an older build, so an old app can never be published last.
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, macos-15-intel]
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-15
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -27,8 +27,8 @@ jobs:
         run: lldb --batch -o run -k 'thread backtrace' -k quit -- mac/build/Enough.app/Contents/MacOS/Enough --check
       - run: ditto -c -k --keepParent mac/build/Enough.app Enough-mac.zip
       - uses: actions/upload-artifact@v4
-        with: { name: 'Enough-${{ matrix.os }}', path: Enough-mac.zip }
-  # Only from main, and only once both kinds of Mac have passed every check.
+        with: { name: Enough-macos-15, path: Enough-mac.zip }
+  # Only from main, and only once every check has passed.
   publish:
     needs: build
     if: github.ref == 'refs/heads/main'
@@ -38,10 +38,11 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      NOTES: An early version for Macs with Apple silicon, on macOS 15.4 or later. It is not signed by Apple, so allow it under System Settings, Privacy & Security, the first time you open it. This file is replaced each time main changes.
     steps:
       - uses: actions/download-artifact@v4
         with: { name: Enough-macos-15 }
       - run: |
-          gh release view mac-preview || gh release create mac-preview --prerelease --target "$GITHUB_SHA" --title "Enough for Mac (preview)" \
-            --notes "An early version for macOS 15.4 or later. It is not signed by Apple, so allow it under System Settings, Privacy & Security, the first time you open it. This file is replaced each time main changes."
+          gh release view mac-preview || gh release create mac-preview --prerelease --target "$GITHUB_SHA" --title "Enough for Mac (preview)" --notes "$NOTES"
+          gh release edit mac-preview --notes "$NOTES"
           gh release upload mac-preview Enough-mac.zip --clobber

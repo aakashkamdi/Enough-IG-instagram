@@ -8,15 +8,17 @@ A Chrome extension for people who want to post on Instagram but not spend the ev
 
 ![Enough’s composer in Chrome: a photo with crop choices and alt text on the left, and the caption, reminder and account on the right.](docs/look-chrome.webp)
 
+![Three narrow windows: the start screen with accounts and profile, the composer, and the start screen in dark mode, with tabs along the bottom.](docs/look-phones.webp)
+
 ![The Mac app: Enough’s start screen in its own window, with a reminder in the corner saying it’s time to post.](docs/look-mac.webp)
 
-Mockups using Enough's real screens, with made-up accounts. The reminder in the second one comes with the next Mac version.
+Mockups using Enough's real screens, with made-up accounts. The reminder in the last one comes with the next Mac version.
 
 ## What it does
 
 - **Blocks** the home feed, Explore, Reels, and other people's profiles, posts and stories.
 - **Favourites** still get through: Instagram's own Favourites feed, without stories, ads or suggestions.
-- **Post** from a proper composer: crop, reorder, write alt text for each photo, reuse saved text, keep and duplicate drafts, set reminders. The toolbar button shows how many planned posts are due. Start a post from anywhere in Chrome with Alt+Shift+N, or ⌘N in the Mac app. Enough hands the files and caption to Instagram's upload window. You press Share, and confirm which account it goes out from.
+- **Post** from a proper composer: crop, rotate, split a wide photo into slides, reorder, write alt text for each photo, reuse saved text, keep and duplicate drafts, set reminders. The toolbar button, or the Dock icon in the Mac app, shows how many planned posts are due. Start a post from anywhere in Chrome with Alt+Shift+N, or ⌘N in the Mac app. Enough hands the files and caption to Instagram's upload window. You press Share, and confirm which account it goes out from.
 - **Switch accounts** in one click. Each login is remembered on your computer. A post or draft stays with the account it was started on.
 - **Password** for saved logins, if you want one. They're encrypted on your computer and lock when Chrome closes.
 - **Daily limit** for Favourites, if you want one. When the minutes run out, they're gone until tomorrow. The start screen shows today's minutes either way.
@@ -35,7 +37,7 @@ Needs Chrome 116 or later, and Instagram set to English.
 
 ### Mac app (preview)
 
-[Download it](https://github.com/aakashkamdi/Enough-IG-instagram/releases/download/mac-preview/Enough-mac.zip), or build it with `mac/build.sh` (needs Xcode 16.3 or later). It is the same extension inside a small WebKit app, for macOS 15.4 or later. It isn't signed by Apple, so the first time, open it, close the warning, and click Open Anyway in System Settings under Privacy & Security.
+[Download it](https://github.com/aakashkamdi/Enough-IG-instagram/releases/download/mac-preview/Enough-mac.zip), or build it with `mac/build.sh` (needs Xcode 16.3 or later). It is the same extension inside a small WebKit app, for Macs with Apple silicon on macOS 15.4 or later. It isn't signed by Apple, so the first time, open it, close the warning, and click Open Anyway in System Settings under Privacy & Security.
 
 Reminders don't pop up in the Mac app yet, and drafts and logins aren't shared with Chrome. Use a backup file to move drafts.
 

@@ -79,11 +79,11 @@ function openTrends() {
   }
 
   const node = el('div', { className: 'panel' }, el('div', { className: 'in wide' },
-    el('header', {}, el('h1', { textContent: 'Trending on Instagram' }), el('a', { className: 'forget', href: '/', textContent: 'Close' })),
+    el('header', {}, el('h1', { textContent: 'Trending on Instagram' })),
     el('p', { textContent: 'Captions only, no pictures or names. Pick a topic.' }),
     chips,
     el('form', { className: 'ask', onsubmit: e => { e.preventDefault(); if (input.value.trim()) goTopic(input.value.trim()); } }, input, el('button', { className: 'add', textContent: 'Look' })),
-    glance, list));
+    glance, list), tabs('/explore/'));
   for (const type of ['keydown', 'keyup', 'keypress']) node.addEventListener(type, e => e.stopPropagation());
   setTimeout(() => { late = true; paint(); }, 12000);
   trends = { node, paint };

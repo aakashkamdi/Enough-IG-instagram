@@ -44,7 +44,7 @@ function openPeople() {
       : [el('p', { className: 'hint', textContent: 'Nobody yet. Paste a whole list if you have one.' })]));
   }
 
-  const node = el('div', { className: 'panel' }, el('div', { className: 'in wide' },
+  const node = el('div', { className: 'panel sheet' }, el('div', { className: 'in wide' },
     el('header', {}, el('h1', { textContent: 'People' }), el('button', { type: 'button', className: 'forget', textContent: 'Close', onclick: () => { people = null; render(); } })),
     el('p', { textContent: 'Anyone here disappears from your Favourites, trends, comments, notifications and chats. They aren’t told.' }),
     el('div', { className: 'cols' },

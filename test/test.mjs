@@ -57,7 +57,7 @@ await page.evaluate(() => history.pushState({}, '', '/')); await isBlocked(true)
 await check('/?variant=following', true);
 await go('/?variant=favorites&empty=1'); await page.getByText('No posts from your Favourites yet').waitFor({ timeout: 12000 });
 pass('favourites show, strangers, ads and stories stay hidden'); await go('/'); await page.locator('.card').waitFor();
-const links = await page.locator('.links a').evaluateAll(as => as.map(a => a.getAttribute('href')).slice(2));
+const links = await page.locator(':is(.links, .tabs, .pairs) a').evaluateAll(as => as.map(a => a.getAttribute('href')).filter(h => !['/', '/explore/', '/?variant=favorites'].includes(h)));
 assert.equal(links.length, 6);
 for (const l of links) await check(l, false);
 pass('profile is shown and every manage link opens'); await go('/'); await page.locator('.card').waitFor();
@@ -85,10 +85,10 @@ await go('/'); await page.getByRole('link', { name: 'Trending on Instagram' }).c
 await page.getByText('Most liked').waitFor(); await isBlocked(true);
 assert.equal(await page.locator('.topic li').count(), 12); const listed = await page.locator('.panel').innerText();
 assert.match(await page.locator('.topic li').first().innerText(), /Big <img.*90K likes · 5K plays · Song by Singer/s);
-assert.match(listed, /#run/); assert.doesNotMatch(listed, /someone hidden|bad\.person/); assert.equal(await page.locator('.panel img').count(), 0);
+assert.match(listed, /#run/); assert.doesNotMatch(listed, /someone hidden|bad\.person/); assert.equal(await page.locator('.panel .in img').count(), 0);
 await shot('trends');
 await page.getByRole('button', { name: 'Running' }).click(); await page.waitForURL('**/explore/search/keyword/?q=running'); await page.getByText('Most liked').waitFor();
-await page.getByRole('link', { name: 'Close' }).click(); await page.getByText('Drafts', { exact: true }).waitFor(); pass('trends come from Instagram as text only, and end');
+await page.getByRole('link', { name: 'Home' }).click(); await page.getByText('Drafts', { exact: true }).waitFor(); pass('trends come from Instagram as text only, and end');
 const [sw] = ctx.serviceWorkers();
 await sw.evaluate(async () => { await chrome.storage.local.set({ unfinished: (await liveLogin()).cookies }); await swapCookies([]); }); // as if Chrome quit mid-switch
 assert.equal((await ctx.cookies()).find(c => c.name === 'sessionid'), undefined);

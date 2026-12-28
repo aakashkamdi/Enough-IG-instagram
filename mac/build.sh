@@ -1,14 +1,11 @@
 #!/bin/sh
-# Builds mac/build/Enough.app. Needs macOS 15.4 and Xcode 16.3 or its command line tools.
+# Builds mac/build/Enough.app. For Apple silicon. Needs macOS 15.4 and Xcode 16.3 or its command line tools.
 set -eu
 cd "$(dirname "$0")"
 app=build/Enough.app/Contents
 rm -rf build
 mkdir -p "$app/MacOS" "$app/Resources"
-for cpu in arm64 x86_64; do
-  swiftc -swift-version 5 -O -target "$cpu-apple-macos15.4" main.swift -o "build/Enough-$cpu"
-done
-lipo -create build/Enough-arm64 build/Enough-x86_64 -output "$app/MacOS/Enough"
+swiftc -swift-version 5 -O -target arm64-apple-macos15.4 main.swift -o "$app/MacOS/Enough"
 mkdir build/Enough.iconset
 cp ../extension/icon128.png build/Enough.iconset/icon_128x128.png
 iconutil -c icns build/Enough.iconset -o "$app/Resources/Enough.icns"

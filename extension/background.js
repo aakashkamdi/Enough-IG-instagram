@@ -285,7 +285,7 @@ async function badge() {
   const { drafts = {} } = await chrome.storage.local.get('drafts');
   const due = Object.values(drafts).filter(d => d.at && d.at <= Date.now()).length;
   await chrome.action.setBadgeText({ text: due ? String(due) : '' });
-  await tellMac();
+  await tellMac(due);
 }
 
 const reminder = (draft, accounts) => {
@@ -294,11 +294,11 @@ const reminder = (draft, accounts) => {
 };
 
 // Only the Mac app has native messaging. macOS gets the whole list each time, so it can remind you while Enough is closed.
-async function tellMac() {
+async function tellMac(due) {
   if (!chrome.runtime.sendNativeMessage) return;
   const { drafts = {} } = await chrome.storage.local.get('drafts'), { accounts } = await load();
   const reminders = Object.values(drafts).filter(d => d.at > Date.now()).map(d => ({ id: d.id, at: d.at, ...reminder(d, accounts) }));
-  await chrome.runtime.sendNativeMessage('enough', { reminders }).catch(console.error);
+  await chrome.runtime.sendNativeMessage('enough', { reminders, due }).catch(console.error);
 }
 chrome.action.setBadgeBackgroundColor({ color: '#e5341d' });
 badge();

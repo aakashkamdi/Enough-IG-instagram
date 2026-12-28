@@ -26,8 +26,25 @@ async function readMedia(file) {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, 1440 / Math.min(bitmap.width, bitmap.height));
   const w = bitmap.width * scale, h = bitmap.height * scale;
-  const blob = await draw(bitmap, w, h, [0, 0, w, h]);
-  return { blob, url: URL.createObjectURL(blob), w, h, x: 0.5, y: 0.5 };
+  return photo(await draw(bitmap, w, h, [0, 0, w, h]), w, h);
+}
+
+const photo = (blob, w, h, alt = '') => ({ blob, url: URL.createObjectURL(blob), w, h, x: 0.5, y: 0.5, alt });
+
+async function rotated(m) {
+  const bitmap = await createImageBitmap(m.blob), { width: w, height: h } = bitmap;
+  const canvas = new OffscreenCanvas(h, w), ctx = canvas.getContext('2d');
+  ctx.translate(h, 0);
+  ctx.rotate(Math.PI / 2);
+  ctx.drawImage(bitmap, 0, 0);
+  return [photo(await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.93 }), h, w, m.alt)];
+}
+
+// One wide photo as slides that line up when you swipe.
+const slidesFor = m => Math.min(3, Math.round(m.w / m.h));
+async function sliced(m) {
+  const bitmap = await createImageBitmap(m.blob), { width, height: h } = bitmap, n = slidesFor(m), w = Math.floor(width / n);
+  return Promise.all(Array.from({ length: n }, async (_, i) => photo(await draw(bitmap, w, h, [-i * w, 0, width, h]), w, h, i ? '' : m.alt)));
 }
 
 async function finished(m, ratio, fit) {
@@ -72,6 +89,15 @@ function openComposer(draft = {}) {
     selected = to; dirty = true; paint();
   }
 
+  async function edit(change) {
+    const m = c.media[selected], next = await change(m).catch(() => null), at = c.media.indexOf(m);
+    if (!next) return say('Chrome couldn’t change this photo. It’s still as it was.');
+    if (at < 0) return next.forEach(p => URL.revokeObjectURL(p.url)); // removed or already changed meanwhile
+    c.media.splice(at, 1, ...next);
+    URL.revokeObjectURL(m.url);
+    selected = at; dirty = true; paint();
+  }
+
   function paintStage() {
     const m = c.media[selected];
     if (!m) return stage.replaceChildren(el('button', { type: 'button', className: 'drop', onclick: () => picker.click() }, el('strong', { textContent: 'Add photos or a video' }), el('span', { textContent: 'Drop them anywhere, paste, or click to choose' })));
@@ -109,6 +135,8 @@ function openComposer(draft = {}) {
         c.ratio !== 'Original' && chip('Add white border', c.fit, () => { c.fit = !c.fit; dirty = true; paint(); })),
       el('div', { className: 'chips' },
         c.media.length > 1 && chip('Move left', false, () => move(-1)), c.media.length > 1 && chip('Move right', false, () => move(1)),
+        !c.media[selected].video && chip('Rotate', false, () => edit(rotated)),
+        !c.media[selected].video && slidesFor(c.media[selected]) > 1 && c.media.length + slidesFor(c.media[selected]) - 1 <= MEDIA_MAX && chip(`Split into ${slidesFor(c.media[selected])} slides`, false, () => edit(sliced)),
         chip('Remove', false, () => { URL.revokeObjectURL(c.media.splice(selected, 1)[0].url); selected = Math.max(0, selected - 1); dirty = true; paint(); })),
       altField(),
     ].filter(Boolean) : []));
@@ -189,7 +217,7 @@ function openComposer(draft = {}) {
     paint();
   }
 
-  const node = el('div', { className: 'panel' }, el('div', { className: 'in wide' },
+  const node = el('div', { className: 'panel sheet' }, el('div', { className: 'in wide' },
     el('header', {}, el('h1', { textContent: 'New post' }), el('button', { type: 'button', className: 'forget', textContent: 'Close', onclick: () => { if (!dirty || confirm('Close without saving this draft?')) close(); } })),
     status,
     el('div', { className: 'cols' },

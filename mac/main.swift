@@ -198,6 +198,8 @@ final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelega
             let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: Date(timeIntervalSince1970: at / 1000))
             return UNNotificationRequest(identifier: Self.reminderPrefix + id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false))
         }
+        let due = (message as? [String: Any])?["due"] as? Int ?? 0
+        NSApp.dockTile.badgeLabel = due > 0 ? String(due) : nil
         replyHandler(true, nil) // saving a draft shouldn't wait for the permission question
         Task { await schedule() }
     }
