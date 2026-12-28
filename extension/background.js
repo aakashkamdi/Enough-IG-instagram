@@ -71,7 +71,7 @@ async function capture() {
 async function publicState() {
   const { accounts, active, people, topics, limit, spent } = await load();
   const lock = await lockState(), stuck = lock === 'locked' && Boolean((await chrome.storage.local.get('unfinished')).unfinished);
-  return { active, lock, stuck, people, topics, limit, left: limit ? Math.max(0, limit * 60 - spentToday(spent)) : null, accounts: Object.values(accounts).map(({ cookies, ...rest }) => rest) };
+  return { active, lock, stuck, people, topics, limit, spent: spentToday(spent), left: limit ? Math.max(0, limit * 60 - spentToday(spent)) : null, accounts: Object.values(accounts).map(({ cookies, ...rest }) => rest) };
 }
 
 const address = c => `https://${c.domain.replace(/^\./, '')}${c.path}`;
@@ -336,4 +336,5 @@ async function tellTabs(state) {
   if (state) for (const tab of await instagramTabs()) chrome.tabs.sendMessage(tab.id, state).catch(() => {});
 }
 
+chrome.commands?.onCommand.addListener(name => { if (name === 'new-post') chrome.tabs.create({ url: HOME + '#outbox-new' }); });
 chrome.action.onClicked.addListener(() => chrome.tabs.create({ url: HOME }));

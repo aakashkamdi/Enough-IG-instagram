@@ -51,6 +51,9 @@ nav a { display:inline-block; padding:10px 0; }
 
 .black { background:#111; color:#f2f2f2; }
 .black .soft { color:#b4b4b4; }
+figure { margin:0; grid-column:1/-1; }
+figure img { border-radius:14px; }
+figcaption { margin-top:10px; font-size:15px; }
 .steps { padding:0; list-style:none; counter-reset:s; display:grid; gap:20px; }
 .steps li { counter-increment:s; display:grid; grid-template-columns:44px 1fr; }
 .steps li::before { content:counter(s); font-size:28px; line-height:1.1; font-weight:700; color:#ff5640; }
@@ -95,9 +98,9 @@ footer h2 { margin-bottom:12px; }
 
 <section class="band" style="padding-top:0"><div class="in">
   <h2>Everything you need to post</h2>
-  <div class="wide"><img src="compose.webp" width="2000" height="1520" loading="lazy" alt="The composer: a photo with crop choices and alt text on the left, and the caption, reminder and account on the right."></div>
+  <div class="wide"><img src="look-chrome.webp" width="2560" height="1600" loading="lazy" alt="Enough’s composer in Chrome: a photo with crop choices and alt text on the left, and the caption, reminder and account on the right."></div>
   <div class="grid">
-    <div><h3>A proper composer</h3><p>Crop, reorder, reuse saved text and count hashtags. You press Share in Instagram’s own window.</p></div>
+    <div><h3>A proper composer</h3><p>Crop up to 3:4, reorder, reuse saved text and count hashtags. Open it from anywhere with a shortcut. You press Share in Instagram’s own window.</p></div>
     <div><h3>Alt text for each photo</h3><p>Write descriptions as you go. They’re kept with your drafts.</p></div>
     <div><h3>Drafts and reminders</h3><p>Plan a post, and Chrome tells you when it’s time.</p></div>
     <div><h3>One-click accounts</h3><p>Each post stays with the account it was started on, and you confirm before it goes out.</p></div>
@@ -127,7 +130,8 @@ footer h2 { margin-bottom:12px; }
     <p>There’s no server, no sign-up and no analytics. Drafts, saved text and logins are kept on your computer, by Chrome or the Mac app.</p>
     <p>To switch accounts, Enough saves each account’s Instagram login. Set a password to encrypt those copies. Without one they aren’t encrypted, so don’t use Enough on a shared computer.</p>
   </div>
-  <div id="mac"><h2>Mac app</h2></div>
+  <figure id="mac"><img src="look-mac.webp" width="2560" height="1600" loading="lazy" alt="The Mac app: Enough’s start screen in its own window, with a reminder in the corner saying it’s time to post."><figcaption class="soft">A mockup using Enough’s real screens. The reminder comes with the next Mac version.</figcaption></figure>
+  <div><h2>Mac app</h2></div>
   <div style="display:grid;gap:16px">
     <p>Instagram in its own window, with Enough on top. This is an early version: it passes its automatic checks, but it’s new, so expect rough edges. Reminders don’t pop up in it yet. It needs macOS 15.4 or later, on Intel or Apple Silicon.</p>
     <p>Apple hasn’t checked or signed it, so your Mac will stop it the first time:</p>

@@ -230,6 +230,7 @@ final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelega
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !Self.checking }
     @objc func newTab() { open(home) }
+    @objc func newPost() { open(URL(string: "https://www.instagram.com/#outbox-new")!) }
     @objc func goHome() { browsers.first { $0.window.isKeyWindow }?.web.load(URLRequest(url: home)) }
     @objc func reload() { browsers.first { $0.window.isKeyWindow }?.web.reload() }
 
@@ -242,7 +243,7 @@ final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelega
             bar.addItem(item)
         }
         add("Enough", [("Hide Enough", #selector(NSApplication.hide(_:)), "h"), ("Quit Enough", #selector(NSApplication.terminate(_:)), "q")])
-        add("File", [("New Tab", #selector(newTab), "t"), ("Close", #selector(NSWindow.performClose(_:)), "w")])
+        add("File", [("New Post", #selector(newPost), "n"), ("New Tab", #selector(newTab), "t"), ("Close", #selector(NSWindow.performClose(_:)), "w")])
         add("Edit", [("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"), ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"),
                      ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
         add("View", [("Start Screen", #selector(goHome), "1"), ("Reload", #selector(reload), "r")])

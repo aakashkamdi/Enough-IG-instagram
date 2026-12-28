@@ -1,5 +1,5 @@
 // The composer: prepare media and caption here, then hand both to Instagram's own upload window. You press Share.
-const RATIOS = { Original: 0, Square: 1, Portrait: 4 / 5, Landscape: 1.91 };
+const RATIOS = { Original: 0, Square: 1, Portrait: 4 / 5, Tall: 3 / 4, Landscape: 1.91 };
 const CAPTION_MAX = 2200, MEDIA_MAX = 10, ALT_MAX = 1000;
 let composer = null, drafts = [], templates = [];
 
@@ -322,6 +322,10 @@ async function fillCaption(box, text) {
 document.addEventListener('paste', e => { if (blocked && !composer && account()?.name && e.clipboardData.files.length) openComposer().addFiles([...e.clipboardData.files]); });
 addEventListener('beforeunload', e => { if (composer?.isDirty()) e.preventDefault(); });
 refreshDrafts();
+if (location.hash === '#outbox-new') {
+  history.replaceState(history.state, '', '/');
+  ask({ do: 'state' }).then(s => { if (s) { state = s; account()?.name ? openComposer() : render(); } });
+}
 const wanted = location.hash.match(/^#outbox=([\w-]+)$/)?.[1];
 if (wanted) {
   history.replaceState(history.state, '', location.pathname + location.search);

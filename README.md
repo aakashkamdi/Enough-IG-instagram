@@ -4,14 +4,22 @@ Instagram without the scroll.
 
 A Chrome extension for people who want to post on Instagram but not spend the evening on it.
 
+## How it looks
+
+![Enough’s composer in Chrome: a photo with crop choices and alt text on the left, and the caption, reminder and account on the right.](docs/look-chrome.webp)
+
+![The Mac app: Enough’s start screen in its own window, with a reminder in the corner saying it’s time to post.](docs/look-mac.webp)
+
+Mockups using Enough's real screens, with made-up accounts. The reminder in the second one comes with the next Mac version.
+
 ## What it does
 
 - **Blocks** the home feed, Explore, Reels, and other people's profiles, posts and stories.
 - **Favourites** still get through: Instagram's own Favourites feed, without stories, ads or suggestions.
-- **Post** from a proper composer: crop, reorder, write alt text for each photo, reuse saved text, keep and duplicate drafts, set reminders. The toolbar button shows how many planned posts are due. Enough hands the files and caption to Instagram's upload window. You press Share, and confirm which account it goes out from.
+- **Post** from a proper composer: crop, reorder, write alt text for each photo, reuse saved text, keep and duplicate drafts, set reminders. The toolbar button shows how many planned posts are due. Start a post from anywhere in Chrome with Alt+Shift+N, or ⌘N in the Mac app. Enough hands the files and caption to Instagram's upload window. You press Share, and confirm which account it goes out from.
 - **Switch accounts** in one click. Each login is remembered on your computer. A post or draft stays with the account it was started on.
 - **Password** for saved logins, if you want one. They're encrypted on your computer and lock when Chrome closes.
-- **Daily limit** for Favourites, if you want one. When the minutes run out, they're gone until tomorrow.
+- **Daily limit** for Favourites, if you want one. When the minutes run out, they're gone until tomorrow. The start screen shows today's minutes either way.
 - **Trending** as text: captions, hashtags and audio from Explore, with no pictures. Where Chrome's on-device summariser is available, it can write a short summary. Keep your own list of topics.
 - **People** you add are hidden from Favourites, trends, comments, notifications and chats. Block and Restrict open Instagram's own menu, and you confirm there.
 - **Back up** drafts, saved text, topics and hidden people to a file, and restore them on another computer. Logins are never in the file.

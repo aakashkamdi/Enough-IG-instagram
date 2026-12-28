@@ -382,7 +382,8 @@ function render() {
 function limitPicker() {
   const select = el('select', { ariaLabel: 'Favourites time limit', onchange: async () => update(await ask({ do: 'limit', limit: Number(select.value) })) },
     ...[0, 5, 10, 20, 30, 60].map(n => el('option', { value: n, textContent: n ? `${n} minutes a day` : 'No limit', selected: n === state.limit })));
-  return el('section', {}, el('h2', { textContent: 'Favourites time limit' }), select);
+  return el('section', {}, el('h2', { textContent: 'Favourites time limit' }), select,
+    state.spent >= 60 && el('p', { className: 'hint', textContent: `${Math.floor(state.spent / 60)} min in Favourites today` }));
 }
 
 function lockButton() {

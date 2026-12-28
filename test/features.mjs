@@ -58,5 +58,13 @@ assert.deepEqual(await page.evaluate(() => alts), ['Teal bowl on a shelf', 'Oran
 await page.click('#share'); await page.getByRole('button', { name: 'Post as @maker.one' }).click(); await page.getByRole('button', { name: /^Not yet/ }).click();
 await page.evaluate(() => { window.noAlt = true; }); await page.getByRole('button', { name: 'Continue as @maker.one' }).click(); await page.getByRole('button', { name: 'Copy alt text' }).waitFor({ timeout: 8000 });
 pass('alt text is kept in drafts and handed to Instagram, or offered to copy');
+
+await worker.evaluate(() => chrome.storage.local.set({ spent: { day: new Date().toDateString(), seconds: 750 } }));
+await page.goto('about:blank'); await go('/'); await page.getByText('12 min in Favourites today').waitFor();
+assert.deepEqual(await worker.evaluate(async () => (await chrome.commands.getAll()).filter(c => c.name === 'new-post').map(c => c.description)), ['New post']);
+await page.goto('about:blank'); await go('/#outbox-new'); await page.locator('.owner').getByText('@maker.one').waitFor(); assert.equal(new URL(page.url()).hash, '');
+await page.locator('.panel input[type=file]').first().setInputFiles(picture('d.png', 1000, 1000, 'teal')); await page.getByRole('button', { name: 'Tall' }).click();
+await page.getByRole('button', { name: 'Continue as @maker.one' }).click(); await page.waitForFunction(() => window.got);
+assert.deepEqual(await page.evaluate(() => got), [['image/jpeg', 750, 1000]]); pass('the New post shortcut opens the composer, 3:4 crops, and minutes today are shown');
 assert.deepEqual(extraRequests, []); pass('no requests of its own to Instagram');
 await done();
