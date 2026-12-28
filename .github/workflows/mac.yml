@@ -1,0 +1,30 @@
+name: Mac app
+on:
+  push:
+    paths: ['mac/**', 'extension/**', '.github/workflows/mac.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sw_vers && mac/build.sh
+      - run: mac/build/Enough.app/Contents/MacOS/Enough --check
+        timeout-minutes: 3
+      - name: Check again, and that the first run's data was kept
+        run: mac/build/Enough.app/Contents/MacOS/Enough --check | tee second.txt && grep -q 'note saved data kept' second.txt
+        shell: bash
+        timeout-minutes: 3
+      - name: Show where it crashed
+        if: failure()
+        timeout-minutes: 2
+        run: lldb --batch -o run -k 'thread backtrace' -k quit -- mac/build/Enough.app/Contents/MacOS/Enough --check
+      - run: ditto -c -k --keepParent mac/build/Enough.app Enough-mac.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: 'Enough-${{ matrix.os }}', path: Enough-mac.zip }
