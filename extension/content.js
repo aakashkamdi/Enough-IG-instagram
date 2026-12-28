@@ -88,7 +88,11 @@ document.addEventListener('click', e => {
 }, true);
 
 document.addEventListener('play', e => { if (blocked || ((favourites || posting) && !e.target.closest('article[data-outbox-ok], [role=dialog]'))) e.target.pause(); }, true);
-navigation.addEventListener('currententrychange', gate);
+if (globalThis.navigation) navigation.addEventListener('currententrychange', gate);
+else { // older WebKit, in the Mac app
+  let last = location.href;
+  setInterval(() => { if (location.href !== last) { last = location.href; gate(); } }, 100);
+}
 chrome.runtime.onMessage.addListener(next => { update(next); });
 
 async function update(next) {

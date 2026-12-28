@@ -3,7 +3,7 @@ const HOME = 'https://www.instagram.com/';
 const DEVICE = new Set(['mid', 'ig_did', 'datr', 'ig_nrcb', 'dpr', 'wd', 'ps_l', 'ps_n']);
 
 // Saved logins stay readable by this file only, never by code running in the Instagram tab.
-chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
 
 // ---- password ----
 // With a password set, saved cookies are AES-GCM sealed. The key lives in session storage, which Chrome empties when it closes.
@@ -294,13 +294,14 @@ chrome.alarms.onAlarm.addListener(async ({ name }) => {
   const draft = (await chrome.storage.local.get('drafts')).drafts?.[name.slice(6)];
   if (!draft) return;
   const owner = (await load()).accounts[draft.account]?.name;
-  chrome.notifications.create(name, {
+  chrome.notifications?.create(name, {
     type: 'basic', iconUrl: 'icon128.png', title: owner ? `Time to post as @${owner}` : 'Time to post', requireInteraction: true,
     message: draft.caption.trim().split('\n')[0].slice(0, 120) || 'Your planned post is ready.',
   });
 });
 
-chrome.notifications.onClicked.addListener(name => {
+// The Mac app's WebKit may lack notifications and cookie events. Logins are still saved on every page load.
+chrome.notifications?.onClicked.addListener(name => {
   chrome.notifications.clear(name);
   chrome.tabs.create({ url: HOME + '#outbox=' + name.slice(6) });
 });
@@ -315,7 +316,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
 
 // Instagram refreshes its cookies as you use it. Keep the saved copy current, and notice logins and logouts.
 let timer;
-chrome.cookies.onChanged.addListener(({ cookie }) => {
+chrome.cookies.onChanged?.addListener(({ cookie }) => {
   if (!cookie.domain.endsWith('instagram.com') || DEVICE.has(cookie.name)) return;
   clearTimeout(timer);
   timer = setTimeout(async () => tellTabs(await run(capture)), 500);
