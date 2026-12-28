@@ -16,7 +16,11 @@ jobs:
       - uses: actions/checkout@v4
       - run: sw_vers && mac/build.sh
       - run: mac/build/Enough.app/Contents/MacOS/Enough --check
-        timeout-minutes: 2
+        timeout-minutes: 3
+      - name: Check again, and that the first run's data was kept
+        run: mac/build/Enough.app/Contents/MacOS/Enough --check | tee second.txt && grep -q 'note saved data kept' second.txt
+        shell: bash
+        timeout-minutes: 3
       - name: Show where it crashed
         if: failure()
         timeout-minutes: 2

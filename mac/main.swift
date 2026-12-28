@@ -95,8 +95,15 @@ final class Browser: NSObject, WKWebExtensionTab, WKWebExtensionWindow, WKNaviga
 
 @MainActor
 final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelegate {
-    // A fixed id, so logins and drafts are found again after a restart.
-    lazy var controller = WKWebExtensionController(configuration: .init(identifier: UUID(uuidString: "6B1F0C52-3E0B-4B7E-9C55-0E0A9B7B1D10")!))
+    // Fixed ids, so logins and drafts are found again after a restart. The self-check has its own and never sees real ones.
+    static let checking = CommandLine.arguments.contains("--check")
+    static let profile = UUID(uuidString: checking ? "0C3A7E1B-5D0B-4C5B-8A37-2D9B8E2F6A11" : "6B1F0C52-3E0B-4B7E-9C55-0E0A9B7B1D10")!
+    let store = WKWebsiteDataStore(forIdentifier: profile)
+    lazy var controller = {
+        let configuration = WKWebExtensionController.Configuration(identifier: Self.profile)
+        configuration.defaultWebsiteDataStore = store
+        return WKWebExtensionController(configuration: configuration)
+    }()
     var context: WKWebExtensionContext?
     var browsers: [Browser] = []
 
@@ -105,10 +112,10 @@ final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelega
         Task {
             do {
                 try await loadExtension()
-                if CommandLine.arguments.contains("--check") { await check() } else { open(home); NSApp.activate() }
+                if Self.checking { await check() } else { open(home); NSApp.activate() }
             } catch {
                 print("FAIL \(error)")
-                if CommandLine.arguments.contains("--check") { exit(1) }
+                if Self.checking { exit(1) }
                 NSAlert(error: error).runModal()
                 NSApp.terminate(nil)
             }
@@ -119,7 +126,7 @@ final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelega
         // WebKit crashes unless this is a complete file address with a final slash. Bundle.resourceURL is a relative one.
         let folder = URL(filePath: Bundle.main.bundlePath, directoryHint: .isDirectory).absoluteURL
             .appending(path: "Contents/Resources/extension", directoryHint: .isDirectory)
-        if CommandLine.arguments.contains("--check") { print("note extension at \(folder.relativeString), base \(String(describing: folder.baseURL))") }
+        if Self.checking { print("note extension at \(folder.relativeString), base \(String(describing: folder.baseURL))") }
         let found = try await WKWebExtension(resourceBaseURL: folder)
         let context = WKWebExtensionContext(for: found)
         context.uniqueIdentifier = "enough"
@@ -135,6 +142,7 @@ final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelega
     func open(_ url: URL?) -> Browser {
         var configuration = WKWebViewConfiguration()
         if let url, let context, url.scheme == context.baseURL.scheme, let own = context.webViewConfiguration { configuration = own }
+        configuration.websiteDataStore = store
         configuration.webExtensionController = controller
         configuration.applicationNameForUserAgent = "Version/18.4 Safari/605.1.15" // without a version, sites treat WebKit as unsupported
         let browser = Browser(app: self, configuration: configuration)
@@ -166,7 +174,7 @@ final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelega
 
     // MARK: app
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !CommandLine.arguments.contains("--check") }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !Self.checking }
     @objc func newTab() { open(home) }
     @objc func goHome() { browsers.first { $0.window.isKeyWindow }?.web.load(URLRequest(url: home)) }
     @objc func reload() { browsers.first { $0.window.isKeyWindow }?.web.reload() }
@@ -197,23 +205,39 @@ final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelega
         }
         for error in context?.errors ?? [] { print("note \(error.localizedDescription)") }
         let browser = open(nil)
-        func visit(_ path: String) async -> [String: Any] {
+        // The first launch on a slow machine can take a while, so keep looking until it is right or time is up.
+        func visit(_ path: String, until right: ([String: Any]) -> Bool) async -> [String: Any] {
             browser.web.loadSimulatedRequest(URLRequest(url: URL(string: path, relativeTo: home)!), responseHTML: "<body><main>stand-in</main></body>")
-            try? await Task.sleep(for: .seconds(5))
             let look = """
             const ui = document.querySelector('outbox-ui');
             return { ui: Boolean(ui), text: ui?.shadowRoot?.textContent || '', blocked: document.documentElement.hasAttribute('data-outbox-blocked'),
               tap: XMLHttpRequest.prototype.open.toString().includes('addEventListener') };
             """
-            return (try? await browser.web.callAsyncJavaScript(look, contentWorld: .page)) as? [String: Any] ?? [:]
+            var seen: [String: Any] = [:]
+            for _ in 0..<60 {
+                try? await Task.sleep(for: .milliseconds(500))
+                seen = (try? await browser.web.callAsyncJavaScript(look, contentWorld: .page)) as? [String: Any] ?? [:]
+                if right(seen) { break }
+            }
+            return seen
         }
-        let login = await visit("/")
+        let login = await visit("/") { $0["ui"] as? Bool == true && $0["blocked"] as? Bool == false }
         expect("content scripts run", login["ui"] as? Bool == true, login)
         expect("background answers, login page is open", login["blocked"] as? Bool == false, login)
         expect("page script runs", login["tap"] as? Bool == true, login)
-        let explore = await visit("/explore/")
+        let explore = await visit("/explore/") { ($0["text"] as? String)?.contains("Log in to Instagram") == true }
         expect("Explore is blocked", explore["blocked"] as? Bool == true, explore)
         expect("start screen is drawn", (explore["text"] as? String)?.contains("Log in to Instagram") == true, explore)
+        browser.window.close() // so that switching accounts below has no Instagram tab to send anywhere
+
+        let own = open(context!.baseURL.appending(path: "lock.html"))
+        try? await Task.sleep(for: .seconds(3))
+        do {
+            let found = try await own.web.callAsyncJavaScript(try String(contentsOf: Bundle.main.url(forResource: "check", withExtension: "js")!, encoding: .utf8), contentWorld: .page) as? [[Any]] ?? []
+            expect("Enough's own page answers", !found.isEmpty)
+            for row in found where row[0] as? String == "kept" { print(row[1] as? Bool == true ? "note saved data kept" : "note no saved data yet") }
+            for row in found where row[0] as? String != "kept" { expect(row[0] as? String ?? "?", row[1] as? Bool == true, row[2]) }
+        } catch { expect("Enough's own page runs", false, error) }
         for error in context?.errors ?? [] { print("note \(error.localizedDescription)") }
         exit(failed ? 1 : 0)
     }
