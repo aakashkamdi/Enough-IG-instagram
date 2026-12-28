@@ -12,7 +12,7 @@ A Chrome extension for people who want to post on Instagram but not spend the ev
 
 ![The Mac app: Enough’s start screen in its own window, with a reminder in the corner saying it’s time to post.](docs/look-mac.webp)
 
-Mockups using Enough's real screens, with made-up accounts. The reminder in the last one comes with the next Mac version.
+Mockups using Enough's real screens, with made-up accounts.
 
 ## What it does
 
@@ -43,7 +43,7 @@ Enough doesn't unlock Instagram's paid features. If you subscribe, whatever Inst
 
 [Download it](https://github.com/aakashkamdi/Enough-IG-instagram/releases/download/mac-preview/Enough-mac.zip), or build it with `mac/build.sh` (needs Xcode 16.3 or later). It is the same extension inside a small WebKit app, for Macs with Apple silicon on macOS 15.4 or later. It isn't signed by Apple, so the first time, open it, close the warning, and click Open Anyway in System Settings under Privacy & Security.
 
-Reminders don't pop up in the Mac app yet, and drafts and logins aren't shared with Chrome. Use a backup file to move drafts.
+macOS shows the reminders, even when Enough is closed. Drafts and logins aren't shared with Chrome. Use a backup file to move drafts.
 
 ## Privacy
 
