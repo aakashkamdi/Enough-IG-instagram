@@ -25,7 +25,8 @@ final class Browser: NSObject, WKWebExtensionTab, WKWebExtensionWindow, WKNaviga
         window.contentView = web
         window.title = "Enough"
         window.delegate = self
-        window.center()
+        if !window.setFrameUsingName("Enough") { window.center() }
+        window.setFrameAutosaveName("Enough")
         web.navigationDelegate = self
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = true
@@ -187,6 +188,7 @@ final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelega
     var saidOff = false
 
     func webExtensionController(_ controller: WKWebExtensionController, sendMessage message: Any, toApplicationWithIdentifier application: String?, for context: WKWebExtensionContext, replyHandler: @escaping (Any?, (any Error)?) -> Void) {
+        if (message as? [String: Any])?["take"] != nil { return replyHandler(nextDropped(), nil) }
         let list = (message as? [String: Any])?["reminders"] as? [[String: Any]] ?? []
         reminders = list.compactMap { item in
             guard let id = item["id"] as? String, let at = item["at"] as? Double else { return nil }
@@ -225,14 +227,53 @@ final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelega
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .list, .sound] }
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         guard let id = response.notification.request.content.userInfo["draft"] as? String, let url = URL(string: "https://www.instagram.com/#outbox=\(id)") else { return }
+        show(url)
+    }
+
+    private func show(_ url: URL) {
         if context?.isLoaded == true && !browsers.isEmpty { open(url); NSApp.activate() } else { clicked = url }
+    }
+
+    // MARK: photos dropped on the Dock icon, or opened with Enough from Finder
+
+    static let post = URL(string: "https://www.instagram.com/#outbox-new")!
+    var dropped: [URL] = []
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        dropped += urls.filter(\.isFileURL)
+        if !dropped.isEmpty { show(Self.post) }
+    }
+
+    // One at a time, since messages have a size limit. Anything the page may not know, such as HEIC, becomes a JPEG.
+    private func nextDropped() -> [String: Any] {
+        while !dropped.isEmpty {
+            let url = dropped.removeFirst(), type = UTType(filenameExtension: url.pathExtension)
+            if type == .jpeg || type == .png, let data = try? Data(contentsOf: url) {
+                return ["name": url.lastPathComponent, "type": type!.preferredMIMEType!, "data": data.base64EncodedString()]
+            }
+            if let tiff = NSImage(contentsOf: url)?.tiffRepresentation, let data = NSBitmapImageRep(data: tiff)?.representation(using: .jpeg, properties: [.compressionFactor: 0.93]) {
+                return ["name": url.lastPathComponent, "type": "image/jpeg", "data": data.base64EncodedString()]
+            }
+        }
+        return [:]
     }
 
     // MARK: app
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !Self.checking }
     @objc func newTab() { open(home) }
-    @objc func newPost() { open(URL(string: "https://www.instagram.com/#outbox-new")!) }
+    @objc func newPost() { show(Self.post) }
+    @objc func openItem(_ item: NSMenuItem) { if let url = item.representedObject as? URL { show(url) } }
+
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        for (title, path) in [("New Post", "/#outbox-new"), ("Favourites", "/?variant=favorites"), ("Messages", "/direct/inbox/")] {
+            let item = menu.addItem(withTitle: title, action: #selector(openItem(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = URL(string: path, relativeTo: home)?.absoluteURL
+        }
+        return menu
+    }
     @objc func goHome() { browsers.first { $0.window.isKeyWindow }?.web.load(URLRequest(url: home)) }
     @objc func reload() { browsers.first { $0.window.isKeyWindow }?.web.reload() }
 
@@ -287,6 +328,7 @@ final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelega
         expect("start screen is drawn", (explore["text"] as? String)?.contains("Log in to Instagram") == true, explore)
         browser.window.close() // so that switching accounts below has no Instagram tab to send anywhere
 
+        dropped = [Bundle.main.url(forResource: "Enough", withExtension: "icns")!]
         let own = open(context!.baseURL.appending(path: "lock.html"))
         try? await Task.sleep(for: .seconds(3))
         do {

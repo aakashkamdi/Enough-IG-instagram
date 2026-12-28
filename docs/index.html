@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Enough for Instagram</title>
 <meta name="description" content="A free, open source Chrome extension and Mac app for posting to Instagram without the scroll. Everything stays on your computer.">
@@ -51,6 +53,7 @@ nav a { display:inline-block; padding:10px 0; }
 
 .black { background:#111; color:#f2f2f2; }
 .black .soft { color:#b4b4b4; }
+pre { margin:0; padding:14px 16px; border:1px solid var(--line); border-radius:10px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; }
 figure { margin:0; grid-column:1/-1; }
 figure img { border-radius:14px; }
 figcaption { margin-top:10px; font-size:15px; }
@@ -102,7 +105,7 @@ footer h2 { margin-bottom:12px; }
     <img src="look-phones.webp" width="2560" height="1600" loading="lazy" style="margin-top:24px" alt="Three narrow windows: the start screen with accounts and profile, the composer, and the start screen in dark mode, with tabs along the bottom."></div>
   <div class="grid">
     <div><h3>A proper composer</h3><p>Crop up to 3:4, rotate, split a wide photo into slides, reuse saved text and count hashtags. Open it from anywhere with a shortcut. You press Share in Instagram’s own window.</p></div>
-    <div><h3>Alt text for each photo</h3><p>Write descriptions as you go. They’re kept with your drafts.</p></div>
+    <div><h3>Alt text for each photo</h3><p>Write descriptions as you go. They’re kept with your drafts. Chrome’s own AI can suggest one on your computer, if your computer can run it.</p></div>
     <div><h3>Drafts and reminders</h3><p>Plan a post, and Chrome or your Mac tells you when it’s time.</p></div>
     <div><h3>One-click accounts</h3><p>Each post stays with the account it was started on, and you confirm before it goes out.</p></div>
     <div><h3>Trends as text</h3><p>Captions, hashtags and audio on the topics you choose. No pictures, and the list ends.</p></div>
@@ -137,7 +140,7 @@ footer h2 { margin-bottom:12px; }
   <figure id="mac"><img src="look-mac.webp" width="2560" height="1600" loading="lazy" alt="The Mac app: Enough’s start screen in its own window, with a reminder in the corner saying it’s time to post."><figcaption class="soft">A mockup using Enough’s real screens.</figcaption></figure>
   <div><h2>Mac app</h2></div>
   <div style="display:grid;gap:16px">
-    <p>Instagram in its own window, with Enough on top. This is an early version: it passes its automatic checks, but it’s new, so expect rough edges. Reminders pop up even when it’s closed. It needs a Mac with Apple silicon (M1 or later) and macOS 15.4 or later.</p>
+    <p>Instagram in its own window, with Enough on top. This is an early version: it passes its automatic checks, but it’s new, so expect rough edges. Drop photos on its Dock icon to start a post, and reminders pop up even when it’s closed. It needs a Mac with Apple silicon (M1 or later) and macOS 15.4 or later.</p>
     <p>Apple hasn’t checked or signed it, so your Mac will stop it the first time:</p>
     <ol class="limits">
       <li>Unzip the download and move Enough to your Applications folder.</li>
@@ -146,11 +149,21 @@ footer h2 { margin-bottom:12px; }
     </ol>
     <p><a href="https://github.com/aakashkamdi/Enough-IG-instagram/releases/download/mac-preview/Enough-mac.zip">Download the Mac preview</a>, or <a href="https://github.com/aakashkamdi/Enough-IG-instagram/tree/main/mac">build it yourself</a></p>
   </div>
+  <div><h2>Check it’s safe</h2></div>
+  <div style="display:grid;gap:16px">
+    <p>This page runs no scripts, sets no cookies and loads nothing from other sites. GitHub hosts it, and can see visits as any host can.</p>
+    <p>In Chrome, Enough can only reach instagram.com. It asks for cookies to switch accounts, and for storage, alarms and notifications for drafts and reminders.</p>
+    <p>Both downloads are built by GitHub from the public code, with a signed record that proves it. With <a href="https://cli.github.com">GitHub’s command line tool</a>, run this on the file you downloaded:</p>
+    <pre><code>gh attestation verify enough-chrome.zip --repo aakashkamdi/Enough-IG-instagram</code></pre>
+    <p>Or compare the Chrome download’s SHA-256 fingerprint:</p>
+    <pre><code>CHROME_SHA256</code></pre>
+    <p><a href="https://github.com/aakashkamdi/Enough-IG-instagram/blob/main/SECURITY.md">Report a security problem</a></p>
+  </div>
   <div><h2>Good to know</h2></div>
   <ul class="limits">
     <li>Instagram changes its site often, and parts of Enough will break when it does.</li>
     <li>If you pay for Instagram Plus, Enough leaves its tools open on your own story, profile and posts. Stories from your Favourites can be switched on too. Some Plus tools may only be in the phone app.</li>
-      <li>Drafts keep photos and captions, not videos.</li>
+    <li>Drafts keep photos and captions, not videos.</li>
     <li>Switching accounts very often may make Instagram ask you to verify.</li>
     <li>Instagram’s terms may not allow tools like this. Use it at your own risk.</li>
   </ul>

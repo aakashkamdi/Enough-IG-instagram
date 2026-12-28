@@ -25,6 +25,9 @@ try {
   const ok = await send({ do: 'saveDraft', draft: { id: 'big', account: '222', caption: 'x', at: null, thumb: '', media: [{ src, w: 1, h: 1, x: 0, y: 0, alt: '' }] } });
   note('a draft with 8 MB of photos is kept', ok && (await send({ do: 'draft', id: 'big' }))?.media[0].src.length === src.length, ok);
   await send({ do: 'deleteDraft', id: 'big' });
+  step = 'dropped photo'; const photo = await send({ do: 'dropped' });
+  note('a photo dropped on the Dock icon arrives as a JPEG', photo?.type === 'image/jpeg' && (await createImageBitmap(new Blob([Uint8Array.from(atob(photo.data), x => x.charCodeAt(0))], { type: photo.type }))).width > 0, JSON.stringify(photo)?.slice(0, 200));
+  note('and only once', !(await send({ do: 'dropped' }))?.data);
   step = 'reminders'; const plan = (id, ms) => send({ do: 'saveDraft', draft: { id, account: '222', caption: 'Check', at: Date.now() + ms, thumb: '', media: [] } });
   await plan('soon', 4000); await plan('gone', 3600e3); await plan('kept', 3600e3); await send({ do: 'deleteDraft', id: 'gone' });
   await new Promise(done => setTimeout(done, 7000)); note('reminders reach the Mac app', chrome.runtime.sendNativeMessage);

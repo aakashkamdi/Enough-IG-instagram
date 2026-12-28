@@ -13,7 +13,8 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
       - run: sw_vers && mac/build.sh
       - run: mac/build/Enough.app/Contents/MacOS/Enough --check
         timeout-minutes: 3
@@ -26,7 +27,7 @@ jobs:
         timeout-minutes: 2
         run: lldb --batch -o run -k 'thread backtrace' -k quit -- mac/build/Enough.app/Contents/MacOS/Enough --check
       - run: ditto -c -k --keepParent mac/build/Enough.app Enough-mac.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: Enough-macos-15, path: Enough-mac.zip }
   # Only from main, and only once every check has passed.
   publish:
@@ -35,13 +36,18 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       NOTES: An early version for Macs with Apple silicon, on macOS 15.4 or later. It is not signed by Apple, so allow it under System Settings, Privacy & Security, the first time you open it. This file is replaced each time main changes.
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { name: Enough-macos-15 }
+      # People can check that the app was built here, from this code.
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with: { subject-path: Enough-mac.zip }
       - run: |
           gh release view mac-preview || gh release create mac-preview --prerelease --target "$GITHUB_SHA" --title "Enough for Mac (preview)" --notes "$NOTES"
           gh release edit mac-preview --notes "$NOTES"

@@ -29,6 +29,19 @@ async function readMedia(file) {
   return photo(await draw(bitmap, w, h, [0, 0, w, h]), w, h);
 }
 
+// Chrome's own AI. It runs on this computer, so no photo leaves it. The Mac app's WebKit doesn't have it.
+const SEES = { expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'image' }], expectedOutputs: [{ type: 'text', languages: ['en'] }] };
+const canDescribe = async () => typeof LanguageModel === 'undefined' ? 'unavailable' : LanguageModel.availability(SEES).catch(() => 'unavailable');
+async function describe(blob, progress) {
+  const session = await LanguageModel.create({ ...SEES, monitor: m => m.addEventListener('downloadprogress', e => progress(Math.round(e.loaded * 100))) });
+  try {
+    const text = await session.prompt([{ role: 'user', content: [
+      { type: 'text', value: 'Write alt text for this photo, for someone who can’t see it. One or two plain sentences, under 200 characters. Say only what is visible, and include any text in the photo. Don’t guess who people are, or their age, race, religion or feelings. Don’t start with “Image of”. Reply with the alt text only.' },
+      { type: 'image', value: blob }] }]);
+    return text.trim().replace(/^["“]|["”]$/g, '').slice(0, ALT_MAX);
+  } finally { session.destroy(); }
+}
+
 const photo = (blob, w, h, alt = '') => ({ blob, url: URL.createObjectURL(blob), w, h, x: 0.5, y: 0.5, alt });
 
 async function rotated(m) {
@@ -165,8 +178,23 @@ function openComposer(draft = {}) {
     const missing = el('p', { className: 'hint' });
     const count = () => { const n = photos.filter(x => !x.alt?.trim()).length; missing.textContent = n && n < photos.length ? `${n} more photo${n > 1 ? 's have' : ' has'} no alt text yet.` : ''; };
     count();
-    return el('div', {}, el('h2', { textContent: photos.length > 1 ? `Alt text for photo ${selected + 1}` : 'Alt text' }),
-      el('textarea', { value: m.alt || '', rows: 2, maxLength: ALT_MAX, placeholder: 'Describe this photo for people who can’t see it', ariaLabel: `Alt text for photo ${selected + 1}`, oninput: e => { m.alt = e.target.value; dirty = true; count(); } }), missing);
+    const area = el('textarea', { value: m.alt || '', rows: 2, maxLength: ALT_MAX, placeholder: 'Describe this photo for people who can’t see it', ariaLabel: `Alt text for photo ${selected + 1}`, oninput: e => { m.alt = e.target.value; dirty = true; count(); } });
+    const told = el('p', { className: 'hint', role: 'status' });
+    const suggest = el('button', { type: 'button', className: 'chip', textContent: 'Suggest alt text', hidden: true, onclick: async () => {
+      const before = m.alt || '';
+      suggest.disabled = true; told.textContent = 'Looking at your photo…';
+      try {
+        const text = await describe(m.blob, done => { told.textContent = `Chrome is downloading its AI: ${done}%`; });
+        if ((m.alt || '') === before) { // you may have typed your own meanwhile
+          m.alt = area.value = text; dirty = true; count();
+          if (!area.isConnected && c.media[selected] === m) paint();
+        }
+        told.textContent = 'Written by AI on your computer. Check it before you post.';
+      } catch (error) { console.warn(error); told.textContent = 'Chrome couldn’t describe this photo. You can write it yourself.'; }
+      suggest.disabled = false;
+    } });
+    canDescribe().then(ready => { suggest.hidden = ready === 'unavailable'; if (!suggest.hidden && ready !== 'available') told.textContent = 'For suggestions, Chrome first downloads its AI. It’s large, so use Wi-Fi.'; });
+    return el('div', {}, el('h2', { textContent: photos.length > 1 ? `Alt text for photo ${selected + 1}` : 'Alt text' }), area, el('div', { className: 'chips' }, suggest), told, missing);
   }
 
   function paintCaption() {
@@ -359,7 +387,14 @@ addEventListener('beforeunload', e => { if (composer?.isDirty()) e.preventDefaul
 refreshDrafts();
 if (location.hash === '#outbox-new') {
   history.replaceState(history.state, '', '/');
-  ask({ do: 'state' }).then(s => { if (s) { state = s; account()?.name ? openComposer() : render(); } });
+  ask({ do: 'state' }).then(async s => {
+    if (!s) return;
+    state = s;
+    if (!account()?.name) return render();
+    const { addFiles } = openComposer(), files = [];
+    for (let f; (f = await ask({ do: 'dropped' }))?.data;) files.push(new File([Uint8Array.from(atob(f.data), ch => ch.charCodeAt(0))], f.name, { type: f.type }));
+    if (files.length) addFiles(files);
+  });
 }
 const wanted = location.hash.match(/^#outbox=([\w-]+)$/)?.[1];
 if (wanted) {

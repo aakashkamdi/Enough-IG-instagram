@@ -128,5 +128,17 @@ await pickZip('html.zip'); await page.getByText('weren’t in there').waitFor();
 await pickZip('one.zip'); await page.getByText('Don’t follow you back (1)').waitFor(); assert.deepEqual(await groups(), [['Don’t follow you back (1)', '@star'], ['You don’t follow back (2)', '@fan', '@leaver']]);
 await pickZip('two.zip'); await page.getByText('@newcomer').waitFor(); assert.deepEqual((await groups())[0], ['Gone (1)', '@leaver']); await shot('follows');
 fs.rmSync(dir, { recursive: true }); pass('who follows you back comes from the export alone, and shows who left');
+
+const cdp = await ctx.newCDPSession(page), worlds = []; cdp.on('Runtime.executionContextCreated', e => worlds.push(e.context)); cdp.on('Runtime.executionContextsCleared', () => { worlds.length = 0; }); await cdp.send('Runtime.enable');
+const inside = async expression => { const r = await cdp.send('Runtime.evaluate', { expression, contextId: worlds.findLast(w => w.name.startsWith('Enough')).id, awaitPromise: true, returnByValue: true }); assert.ok(!r.exceptionDetails, JSON.stringify(r.exceptionDetails)); return r.result.value; };
+const jpeg = fs.readFileSync(picture('dock.png', 640, 480, 'teal')).toString('base64');
+await worker.evaluate(data => { globalThis.left = [{ name: 'a.png', type: 'image/png', data }, { name: 'b.png', type: 'image/png', data }]; actions.dropped = async () => left.shift() ?? {}; }, jpeg);
+await page.goto('about:blank'); await go('/#outbox-new'); await page.locator('.thumbs img').nth(1).waitFor(); pass('photos dropped on the Mac Dock icon open in the composer');
+await inside(`globalThis.LanguageModel = { availability: async () => 'available', create: async () => ({ prompt: async ([{ content }]) => { globalThis.asked = content; await new Promise(r => setTimeout(r, 400)); return ' "A teal square." '; }, destroy() {} }) }; 1`);
+await page.getByRole('button', { name: 'Show photo 1' }).click(); await page.getByRole('button', { name: 'Suggest alt text' }).click();
+await page.getByText('Check it before you post').waitFor(); const alt = n => page.getByLabel(`Alt text for photo ${n}`); assert.equal(await alt(1).inputValue(), 'A teal square.');
+assert.equal(await inside('asked[1].type + (asked[1].value instanceof Blob)'), 'imagetrue');
+await page.getByRole('button', { name: 'Show photo 2' }).click(); await page.getByRole('button', { name: 'Suggest alt text' }).click(); await alt(2).fill('My own words'); await page.waitForTimeout(700); assert.equal(await alt(2).inputValue(), 'My own words');
+pass('AI alt text is only a suggestion, and never replaces your own words');
 assert.deepEqual(extraRequests, []); pass('no requests of its own to Instagram');
 await done();

@@ -18,7 +18,7 @@ Mockups using Enough's real screens, with made-up accounts.
 
 - **Blocks** the home feed, Explore, Reels, and other people's profiles, posts and stories.
 - **Favourites** still get through: Instagram's own Favourites feed, without stories, ads or suggestions.
-- **Post** from a proper composer: crop, rotate, split a wide photo into slides, reorder, write alt text for each photo, reuse saved text, keep and duplicate drafts, set reminders. The toolbar button, or the Dock icon in the Mac app, shows how many planned posts are due. Start a post from anywhere in Chrome with Alt+Shift+N, or ⌘N in the Mac app. Enough hands the files and caption to Instagram's upload window. You press Share, and confirm which account it goes out from.
+- **Post** from a proper composer: crop, rotate, split a wide photo into slides, reorder, write alt text for each photo (Chrome's on-device AI can suggest it, where available), reuse saved text, keep and duplicate drafts, set reminders. The toolbar button, or the Dock icon in the Mac app, shows how many planned posts are due. Start a post from anywhere in Chrome with Alt+Shift+N, or ⌘N in the Mac app, where you can also drop photos on the Dock icon. Enough hands the files and caption to Instagram's upload window. You press Share, and confirm which account it goes out from.
 - **Switch accounts** in one click. Each login is remembered on your computer. A post or draft stays with the account it was started on.
 - **Password** for saved logins, if you want one. They're encrypted on your computer and lock when Chrome closes.
 - **Daily limit** for Favourites, if you want one. When the minutes run out, they're gone until tomorrow. The start screen shows your minutes for the last seven days either way. You can also close Favourites every night, from the hour you pick until 6 am.
@@ -46,6 +46,16 @@ Enough doesn't unlock Instagram's paid features. If you subscribe, whatever Inst
 [Download it](https://github.com/aakashkamdi/Enough-IG-instagram/releases/download/mac-preview/Enough-mac.zip), or build it with `mac/build.sh` (needs Xcode 16.3 or later). It is the same extension inside a small WebKit app, for Macs with Apple silicon on macOS 15.4 or later. It isn't signed by Apple, so the first time, open it, close the warning, and click Open Anyway in System Settings under Privacy & Security.
 
 macOS shows the reminders, even when Enough is closed. Drafts and logins aren't shared with Chrome. Use a backup file to move drafts.
+
+## Check a download
+
+Both downloads are built by GitHub Actions from this code and signed with an attestation:
+
+```bash
+gh attestation verify enough-chrome.zip --repo aakashkamdi/Enough-IG-instagram
+```
+
+Use `Enough-mac.zip` for the Mac app. Security problems: see [SECURITY.md](SECURITY.md).
 
 ## Privacy
 

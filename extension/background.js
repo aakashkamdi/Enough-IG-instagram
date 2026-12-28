@@ -267,6 +267,11 @@ Object.assign(actions, {
     return publicState();
   },
 
+  // The next photo dropped on the Mac app's Dock icon, if any.
+  async dropped() {
+    return await chrome.runtime.sendNativeMessage?.('enough', { take: true }) ?? null;
+  },
+
   async templates({ templates }) {
     await chrome.storage.local.set({ templates });
     return { templates };

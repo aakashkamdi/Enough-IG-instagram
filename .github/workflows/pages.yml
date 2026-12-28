@@ -8,6 +8,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  attestations: write
 concurrency: pages
 jobs:
   deploy:
@@ -16,10 +17,18 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
       # The download is packed from the same commit, so it is always the latest version.
       - run: git archive --format=zip --prefix=enough/ -o docs/enough-chrome.zip HEAD:extension
-      - uses: actions/upload-pages-artifact@v3
+      # People can check that the zip was built here, from this code.
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with: { subject-path: docs/enough-chrome.zip }
+      - run: |
+          sum=$(sha256sum docs/enough-chrome.zip | cut -d' ' -f1)
+          sed -i "s/CHROME_SHA256/$sum/" docs/index.html
+          grep -q "$sum" docs/index.html
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with: { path: docs }
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
