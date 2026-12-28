@@ -13,6 +13,10 @@ jobs:
       - run: sw_vers && mac/build.sh
       - run: mac/build/Enough.app/Contents/MacOS/Enough --check
         timeout-minutes: 2
+      - name: Show where it crashed
+        if: failure()
+        timeout-minutes: 2
+        run: lldb --batch -o run -k 'thread backtrace' -k 'register read x0 x1 x8' -k quit -- mac/build/Enough.app/Contents/MacOS/Enough --check
       - run: ditto -c -k --keepParent mac/build/Enough.app Enough-mac.zip
       - uses: actions/upload-artifact@v4
         with: { name: Enough-mac, path: Enough-mac.zip }

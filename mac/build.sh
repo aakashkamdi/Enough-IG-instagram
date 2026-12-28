@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 app=build/Enough.app/Contents
 rm -rf build
 mkdir -p "$app/MacOS" "$app/Resources"
-swiftc -swift-version 5 -O -target "$(uname -m)-apple-macos15.4" main.swift -o "$app/MacOS/Enough"
+swiftc -swift-version 5 -O -g -target "$(uname -m)-apple-macos15.4" main.swift -o "$app/MacOS/Enough"
 cp Info.plist "$app/"
 cp -R ../extension "$app/Resources/extension"
 codesign --force --sign - build/Enough.app

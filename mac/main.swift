@@ -96,7 +96,7 @@ final class Browser: NSObject, WKWebExtensionTab, WKWebExtensionWindow, WKNaviga
 @MainActor
 final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelegate {
     // A fixed id, so logins and drafts are found again after a restart.
-    let controller = WKWebExtensionController(configuration: .init(identifier: UUID(uuidString: "6B1F0C52-3E0B-4B7E-9C55-0E0A9B7B1D10")!))
+    lazy var controller = WKWebExtensionController(configuration: .init(identifier: UUID(uuidString: "6B1F0C52-3E0B-4B7E-9C55-0E0A9B7B1D10")!))
     var context: WKWebExtensionContext?
     var browsers: [Browser] = []
 
