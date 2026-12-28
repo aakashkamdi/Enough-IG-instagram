@@ -3,6 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleExecutable</key><string>Enough</string>
+  <key>CFBundleIconFile</key><string>Enough</string>
   <key>CFBundleIdentifier</key><string>io.github.aakashkamdi.enough</string>
   <key>CFBundleName</key><string>Enough</string>
   <key>CFBundlePackageType</key><string>APPL</string>

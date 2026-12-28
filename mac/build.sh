@@ -5,7 +5,13 @@ cd "$(dirname "$0")"
 app=build/Enough.app/Contents
 rm -rf build
 mkdir -p "$app/MacOS" "$app/Resources"
-swiftc -swift-version 5 -O -g -target "$(uname -m)-apple-macos15.4" main.swift -o "$app/MacOS/Enough"
+for cpu in arm64 x86_64; do
+  swiftc -swift-version 5 -O -target "$cpu-apple-macos15.4" main.swift -o "build/Enough-$cpu"
+done
+lipo -create build/Enough-arm64 build/Enough-x86_64 -output "$app/MacOS/Enough"
+mkdir build/Enough.iconset
+cp ../extension/icon128.png build/Enough.iconset/icon_128x128.png
+iconutil -c icns build/Enough.iconset -o "$app/Resources/Enough.icns"
 cp Info.plist "$app/"
 cp check.js "$app/Resources/"
 cp -R ../extension "$app/Resources/extension"

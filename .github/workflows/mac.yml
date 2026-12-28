@@ -28,3 +28,20 @@ jobs:
       - run: ditto -c -k --keepParent mac/build/Enough.app Enough-mac.zip
       - uses: actions/upload-artifact@v4
         with: { name: 'Enough-${{ matrix.os }}', path: Enough-mac.zip }
+  # Only from main, and only once both kinds of Mac have passed every check.
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: Enough-macos-15 }
+      - run: |
+          gh release view mac-preview || gh release create mac-preview --prerelease --target "$GITHUB_SHA" --title "Enough for Mac (preview)" \
+            --notes "An early version for macOS 15.4 or later. It is not signed by Apple, so allow it under System Settings, Privacy & Security, the first time you open it. This file is replaced each time main changes."
+          gh release upload mac-preview Enough-mac.zip --clobber
