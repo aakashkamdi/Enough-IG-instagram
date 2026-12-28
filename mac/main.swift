@@ -116,7 +116,8 @@ final class App: NSObject, NSApplicationDelegate, WKWebExtensionControllerDelega
     }
 
     func loadExtension() async throws {
-        let found = try await WKWebExtension(resourceBaseURL: Bundle.main.resourceURL!.appending(path: "extension"))
+        // WebKit crashes on a folder address without a final slash, which isDirectory adds.
+        let found = try await WKWebExtension(resourceBaseURL: Bundle.main.resourceURL!.appending(path: "extension", directoryHint: .isDirectory))
         let context = WKWebExtensionContext(for: found)
         context.uniqueIdentifier = "enough"
         // The extension ships inside the app, so what its manifest asks for is granted here.
