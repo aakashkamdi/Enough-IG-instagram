@@ -110,6 +110,7 @@ async function update(next) {
   gate();
   readName();
   saveProfile();
+  saveLearned();
 }
 
 // Your username, from the profile link in Instagram's own sidebar.
@@ -135,7 +136,7 @@ function saveProfile() {
   seenProfiles.delete(account().name);
   const { fullName, bio, posts, followers, following } = seen;
   const profile = { fullName: String(fullName || ''), bio: String(bio || ''), counts: [[+posts || 0, 'posts'], [+followers || 0, 'followers'], [+following || 0, 'following']] };
-  if (JSON.stringify(profile) !== JSON.stringify(account().profile)) ask({ do: 'profile', id: state.active, profile }).then(update);
+  if (JSON.stringify(profile) !== JSON.stringify(account().profile) || !account().seen?.[new Date().toDateString()]) ask({ do: 'profile', id: state.active, profile }).then(update);
 }
 
 function profileCard(a) {
@@ -339,6 +340,10 @@ sheet.replaceSync(`
   .how li { margin-bottom:6px; }
   .gap { margin-top:16px; }
 
+  /* grow */
+  .facts { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .fact { padding:12px 14px; border-radius:12px; background:var(--fill); font-size:16px; font-weight:600; overflow-wrap:anywhere; }
+
   /* trends */
   .topic { margin-top:32px; }
   .topic ol { list-style:none; margin:0; padding:0; }
@@ -439,6 +444,7 @@ function render() {
     ...(a?.name ? [draftList(),
       el('h2', { textContent: 'Go to' }), el('nav', { className: 'links', ariaLabel: 'Go to' },
         el('a', { href: '/?variant=favorites', textContent: 'Favourites' }),
+        el('button', { textContent: 'Grow: ideas and best times', onclick: openGrow }),
         el('a', { href: `/stories/${a.name}/`, textContent: 'My story' }),
         el('button', { textContent: 'Grid preview', onclick: openGrid }),
         el('button', { textContent: 'Who follows you back', onclick: openFollows }),

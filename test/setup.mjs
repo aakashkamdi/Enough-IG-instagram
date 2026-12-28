@@ -10,10 +10,14 @@ import { execSync } from 'node:child_process';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'outbox-'));
 execSync(`openssl req -x509 -newkey rsa:2048 -nodes -keyout ${tmp}/k -out ${tmp}/c -days 1 -subj /CN=www.instagram.com 2>/dev/null`);
 export const users = { 111: 'maker.one', 222: 'maker_two' }, dead = new Set(), extraRequests = [];
+// Four evening carousels that do well, five morning photos, one post from today, and one by somebody else.
+const feed = id => { const at = (days, hour) => { const d = new Date(); d.setDate(d.getDate() - days); d.setHours(hour, 5, 0, 0); return d.getTime() / 1000; };
+  const own = (code, taken_at, media_type, like_count, text, username = users[id]) => ({ code, taken_at, media_type, like_count, comment_count: 10, caption: { text }, user: { username } });
+  return [...[3, 8, 12, 17].map((d, i) => own('C' + i, at(d, 19), 8, 290 + i, `Glaze test ${i} #glaze`)), ...[4, 6, 9, 14, 20].map((d, i) => own('P' + i, at(d, 9), 1, 90 + i, `Studio ${i}`)), own('NEW', at(0, 0), 2, 1, 'Fresh'), own('THEIRS', at(5, 19), 8, 99999, 'Not mine', 'someone')]; };
 const server = https.createServer({ key: fs.readFileSync(tmp + '/k'), cert: fs.readFileSync(tmp + '/c') }, (q, r) => {
   const url = new URL(q.url, 'https://x'), id = url.searchParams.get('as') ?? q.headers.cookie?.match(/sessionid=(\d+)/)?.[1];
   if (url.pathname === '/graphql/query') {
-    if (url.searchParams.get('own')) return r.end(JSON.stringify({ data: { user: { username: users[id], full_name: 'Maker <b>Two</b>', biography: 'Runs, rides\nand builds things', media_count: 48, follower_count: 1250, following_count: 310 } } }));
+    if (url.searchParams.get('own')) return r.end(JSON.stringify({ data: { user: { username: users[id], full_name: 'Maker <b>Two</b>', biography: 'Runs, rides\nand builds things', media_count: 48, follower_count: 1250, following_count: 310 } }, feed: feed(id) }));
     const post = (code, like_count, text, user, extra) => ({ media: { code, like_count, media_type: 2, play_count: 5000, caption: { text }, user: { username: user }, ...extra } });
     const items = [post('A1', 10, 'Small post #run', 'aa'), post('A2', 90000, 'Big <img src=x onerror=alert(1)> post #run #pune', 'bb', { clips_metadata: { music_info: { music_asset_info: { title: 'Song', display_artist: 'Singer' } } } }),
       post('A3', 500, 'Written by someone hidden', 'bad.person'), post('A4', 400, 'With @bad.person today', 'cc'), ...Array.from({ length: 15 }, (_, n) => post('B' + n, 100 + n, 'Filler ' + n, 'dd'))];

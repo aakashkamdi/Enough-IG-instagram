@@ -73,23 +73,30 @@ function openComposer(draft = {}) {
   const c = { id: draft.id || crypto.randomUUID(), media: draft.media || [], ratio: draft.ratio || 'Original', fit: draft.fit || false, at: draft.at || null };
   let selected = 0, message = '', sent = false, dirty = false, busy = false;
 
-  const caption = el('textarea', { value: draft.caption || '', rows: 7, placeholder: 'Write a caption', ariaLabel: 'Caption', maxLength: CAPTION_MAX });
+  const caption = el('textarea', { value: draft.caption || '', rows: 7, placeholder: draft.idea || 'Write a caption', ariaLabel: 'Caption', maxLength: CAPTION_MAX });
   const picker = el('input', { type: 'file', accept: 'image/*,video/mp4,video/quicktime', multiple: true, hidden: true, onchange: () => { addFiles([...picker.files]); picker.value = ''; } });
   const when = el('input', { type: 'datetime-local', ariaLabel: 'Remind me to post at' });
   if (c.at) when.value = new Date(c.at - new Date(c.at).getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+  const chip = (text, on, onclick) => { const b = el('button', { type: 'button', className: 'chip', textContent: text, onclick }); b.setAttribute('aria-pressed', on); return b; };
   // Today's evening is left out once it has passed.
   const quick = [['Tonight, 7 pm', 0, 19], ['Tomorrow, 9 am', 1, 9], ['In a week, 9 am', 7, 9]].map(([name, days, hour]) => {
     const at = new Date(); at.setDate(at.getDate() + days); at.setHours(hour, 0, 0, 0);
     return at > Date.now() && [name, at.getTime()];
   }).filter(Boolean);
   const plan = at => { c.at = at; when.value = at ? new Date(at - new Date(at).getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : ''; dirty = true; };
+  const times = el('div', { className: 'chips' }, ...quick.map(([name, at]) => chip(name, false, () => plan(at))), chip('No reminder', false, () => plan(null)));
+  ask({ do: 'posts', id: owner }).then(posts => {
+    const hour = insights(posts ?? []).hour?.key;
+    if (hour === undefined) return;
+    const at = new Date(); at.setHours(hour, 0, 0, 0); if (at <= Date.now()) at.setDate(at.getDate() + 1);
+    times.prepend(chip(`Your best time, ${hourName(hour)}`, false, () => plan(at.getTime())));
+  });
   when.onchange = () => { c.at = when.value ? new Date(when.value).getTime() : null; dirty = true; };
 
   const stage = el('div'), controls = el('div'), counter = el('span', { className: 'soft' }), saved = el('div', { className: 'chips' });
   const status = el('div', { role: 'status' }), preview = el('p', { className: 'preview' }), foot = el('div', { className: 'foot' });
 
   const say = text => { message = text; paint(); };
-  const chip = (text, on, onclick) => { const b = el('button', { type: 'button', className: 'chip', textContent: text, onclick }); b.setAttribute('aria-pressed', on); return b; };
 
   async function addFiles(files) {
     const failed = [];
@@ -260,7 +267,7 @@ function openComposer(draft = {}) {
         el('h2', { textContent: 'Posting as' }), el('div', { className: 'owner' }, avatar(account()), el('span', { textContent: label(account()) })),
         el('h2', {}, 'Caption ', counter), caption, saved,
         el('h2', { textContent: 'Remind me to post' }), when,
-        el('div', { className: 'chips' }, ...quick.map(([name, at]) => chip(name, false, () => plan(at))), chip('No reminder', false, () => plan(null))),
+        times,
         foot))));
   node.ondragover = e => e.preventDefault();
   node.ondrop = e => { e.preventDefault(); addFiles([...e.dataTransfer.files]); };

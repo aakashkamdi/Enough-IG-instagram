@@ -145,7 +145,7 @@ const actions = {
 
   async forget({ id }) {
     const { accounts, active } = await load();
-    if (id !== active) { delete accounts[id]; await chrome.storage.local.remove('followers:' + id); }
+    if (id !== active) { delete accounts[id]; await chrome.storage.local.remove(['followers:' + id, 'posts:' + id]); }
     await chrome.storage.local.set({ accounts });
     return publicState();
   },
@@ -161,7 +161,10 @@ const actions = {
 
   async profile({ id, profile }) {
     const { accounts } = await load();
-    if (accounts[id]) accounts[id].profile = profile;
+    if (accounts[id]) {
+      const seen = { ...accounts[id].seen, [new Date().toDateString()]: profile.counts[1][0] }; // followers by day
+      Object.assign(accounts[id], { profile, seen: Object.fromEntries(Object.entries(seen).slice(-90)) });
+    }
     await chrome.storage.local.set({ accounts });
     return publicState();
   },
@@ -252,6 +255,17 @@ Object.assign(actions, {
     const { accounts } = await load();
     if (accounts[id]) { accounts[id].grid = grid; await chrome.storage.local.set({ accounts }); }
     return publicState();
+  },
+
+  // Your own posts, latest hundred, for what works and when.
+  async learn({ id, posts }) {
+    const key = 'posts:' + id, old = (await chrome.storage.local.get(key))[key] || [];
+    const all = [...new Map([...old, ...posts].map(p => [p.code, p])).values()].sort((a, b) => b.at - a.at).slice(0, 100);
+    await chrome.storage.local.set({ [key]: all });
+    return all;
+  },
+  async posts({ id }) {
+    return (await chrome.storage.local.get('posts:' + id))['posts:' + id] || [];
   },
 
   // Keeps the latest list of followers and gives back the one before.
