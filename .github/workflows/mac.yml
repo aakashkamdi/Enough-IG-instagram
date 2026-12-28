@@ -6,7 +6,11 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -16,7 +20,7 @@ jobs:
       - name: Show where it crashed
         if: failure()
         timeout-minutes: 2
-        run: lldb --batch -o run -k 'thread backtrace' -k 'register read x0 x1 x8' -k quit -- mac/build/Enough.app/Contents/MacOS/Enough --check
+        run: lldb --batch -o run -k 'thread backtrace' -k quit -- mac/build/Enough.app/Contents/MacOS/Enough --check
       - run: ditto -c -k --keepParent mac/build/Enough.app Enough-mac.zip
       - uses: actions/upload-artifact@v4
-        with: { name: Enough-mac, path: Enough-mac.zip }
+        with: { name: 'Enough-${{ matrix.os }}', path: Enough-mac.zip }
