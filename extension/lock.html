@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Enough: saved logins</title>
+<link rel="icon" href="icon48.png">
+<style>
+  :root { color-scheme:light dark; --bg:#fff; --ink:#111; --soft:#666; --line:#e2e2e2; --bad:#b3230f; }
+  @media (prefers-color-scheme:dark) { :root { --bg:#111; --ink:#f2f2f2; --soft:#a0a0a0; --line:#2e2e2e; --bad:#ff8a78; } }
+  * { box-sizing:border-box; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; }
+  [hidden] { display:none !important; }
+  body { max-width:400px; margin:0 auto; padding:40px 24px; background:var(--bg); color:var(--ink); }
+  h1 { font-size:24px; margin:0 0 12px; }
+  p { font-size:15px; line-height:1.5; color:var(--soft); }
+  label { display:block; font-size:13px; font-weight:600; color:var(--soft); margin-top:16px; }
+  input { display:block; width:100%; margin-top:6px; padding:10px 12px; font-size:16px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); }
+  button { width:100%; margin-top:12px; padding:13px 16px; font-size:15px; border-radius:8px; border:1px solid var(--line); background:none; color:var(--ink); cursor:pointer; }
+  button[type=submit] { background:var(--ink); color:var(--bg); font-weight:600; }
+  button:disabled { opacity:.35; }
+  :is(button, input):focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
+  #status { color:var(--bad); }
+</style>
+<h1>Saved logins</h1>
+<p id="status" role="status"></p>
+<form id="none" hidden>
+  <p>Set a password to encrypt the logins Enough keeps on this computer. You’ll need it to switch accounts after Chrome restarts. If you forget it, you log in to each account again.</p>
+  <label>Password, at least 8 characters<input id="new" type="password" autocomplete="new-password" minlength="8" required></label>
+  <label>Same password again<input id="again" type="password" autocomplete="new-password" required></label>
+  <button type="submit">Set password</button>
+</form>
+<form id="locked" hidden>
+  <p>Your saved logins are locked.</p>
+  <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+  <button type="submit">Unlock</button>
+  <button type="button" id="forgot">I forgot it</button>
+</form>
+<div id="open" hidden>
+  <p>Your saved logins are encrypted, and unlocked until you close Chrome. You can close this tab.</p>
+  <button type="button" id="lock">Lock now</button>
+  <button type="button" id="remove">Remove the password</button>
+</div>
+<script src="lock.js"></script>
+</html>

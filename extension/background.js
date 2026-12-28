@@ -5,6 +5,32 @@ const DEVICE = new Set(['mid', 'ig_did', 'datr', 'ig_nrcb', 'dpr', 'wd', 'ps_l',
 // Saved logins stay readable by this file only, never by code running in the Instagram tab.
 chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 
+// ---- password ----
+// With a password set, saved cookies are AES-GCM sealed. The key lives in session storage, which Chrome empties when it closes.
+const b64 = bytes => btoa(Array.from(new Uint8Array(bytes), b => String.fromCharCode(b)).join(''));
+const bytes = text => Uint8Array.from(atob(text), ch => ch.charCodeAt(0));
+
+async function derive(password, salt) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  return b64(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes(salt), iterations: 600000 }, base, 256));
+}
+const aes = key => crypto.subtle.importKey('raw', bytes(key), 'AES-GCM', false, ['encrypt', 'decrypt']);
+async function encrypt(value, key) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return { iv: b64(iv), data: b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aes(key), new TextEncoder().encode(JSON.stringify(value)))) };
+}
+const decrypt = async ({ iv, data }, key) =>
+  JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(iv) }, await aes(key), bytes(data))));
+
+async function lockState() {
+  const { lock } = await chrome.storage.local.get('lock');
+  if (!lock) return 'none';
+  return (await chrome.storage.session.get('key')).key ? 'open' : 'locked';
+}
+const isLocked = async () => await lockState() === 'locked';
+const seal = async cookies => await lockState() === 'none' ? cookies : encrypt(cookies, (await chrome.storage.session.get('key')).key);
+const unseal = async saved => Array.isArray(saved) ? saved : decrypt(saved, (await chrome.storage.session.get('key')).key);
+
 // One cookie job at a time, so a save can never see a half-finished switch.
 let queue = Promise.resolve();
 const run = job => (queue = queue.then(() => job(), () => job()));
@@ -25,11 +51,15 @@ async function liveLogin() {
 }
 
 async function capture() {
+  const locked = await isLocked();
+  // An interrupted switch can't be undone without the password. Until then the browser's login isn't to be trusted.
+  if (locked && (await chrome.storage.local.get('unfinished')).unfinished) return publicState();
   await recover();
   const { accounts, active } = await load();
   const { cookies, id, loggedOut } = await liveLogin();
   if (id) {
-    accounts[id] = { ...accounts[id], id, cookies, expired: false };
+    // While locked nothing can be sealed, so the older copy stays and unlocking refreshes it.
+    accounts[id] = { cookies: [], ...accounts[id], id, expired: false, ...(!locked && { cookies: await seal(cookies) }) };
     await chrome.storage.local.set({ accounts, active: id });
   } else if (loggedOut && active) {
     if (accounts[active]) Object.assign(accounts[active], { expired: true, cookies: [] });
@@ -40,14 +70,15 @@ async function capture() {
 
 async function publicState() {
   const { accounts, active, people, topics, limit, spent } = await load();
-  return { active, people, topics, limit, left: limit ? Math.max(0, limit * 60 - spentToday(spent)) : null, accounts: Object.values(accounts).map(({ cookies, ...rest }) => rest) };
+  const lock = await lockState(), stuck = lock === 'locked' && Boolean((await chrome.storage.local.get('unfinished')).unfinished);
+  return { active, lock, stuck, people, topics, limit, left: limit ? Math.max(0, limit * 60 - spentToday(spent)) : null, accounts: Object.values(accounts).map(({ cookies, ...rest }) => rest) };
 }
 
 const address = c => `https://${c.domain.replace(/^\./, '')}${c.path}`;
 
 // If Chrome quits halfway through a switch, `unfinished` still holds the login that was there before.
 async function replaceCookies(next) {
-  await chrome.storage.local.set({ unfinished: (await liveLogin()).cookies });
+  await chrome.storage.local.set({ unfinished: await seal((await liveLogin()).cookies) });
   await swapCookies(next);
   await chrome.storage.local.remove('unfinished');
 }
@@ -55,7 +86,7 @@ async function replaceCookies(next) {
 async function recover() {
   const { unfinished } = await chrome.storage.local.get('unfinished');
   if (!unfinished) return;
-  await swapCookies(unfinished);
+  await swapCookies(await unseal(unfinished));
   await chrome.storage.local.remove('unfinished');
   await goAll(HOME);
 }
@@ -79,11 +110,12 @@ const actions = {
 
   async switch({ id }) {
     await capture();
+    if (await isLocked()) return publicState();
     const { accounts, active } = await load();
     if (id === active) return publicState();
     const before = (await liveLogin()).cookies;
     try {
-      await replaceCookies(accounts[id].cookies);
+      await replaceCookies(await unseal(accounts[id].cookies));
       if ((await liveLogin()).id !== id) throw new Error('expired');
     } catch {
       await replaceCookies(before);
@@ -99,6 +131,7 @@ const actions = {
   // Clears the login from the browser without logging out, so the saved one keeps working.
   async add() {
     await capture();
+    if (await isLocked()) return publicState();
     await chrome.storage.local.set({ active: null });
     await replaceCookies([]);
     await goAll(HOME + 'accounts/login/');
@@ -129,6 +162,11 @@ const actions = {
 };
 
 Object.assign(actions, {
+  async openLock() {
+    await chrome.tabs.create({ url: 'lock.html' });
+    return publicState();
+  },
+
   async library() {
     const { drafts = {}, templates = [] } = await chrome.storage.local.get(['drafts', 'templates']);
     return { drafts: Object.values(drafts), templates };
@@ -146,6 +184,7 @@ Object.assign(actions, {
     await chrome.storage.local.set({ ['draft:' + id]: draft, drafts });
     await chrome.alarms.clear('draft:' + id);
     if (at > Date.now()) await chrome.alarms.create('draft:' + id, { when: at });
+    await badge();
     return true;
   },
 
@@ -155,7 +194,13 @@ Object.assign(actions, {
     await chrome.storage.local.set({ drafts });
     await chrome.storage.local.remove('draft:' + id);
     await chrome.alarms.clear('draft:' + id);
+    await badge();
     return true;
+  },
+
+  async duplicateDraft({ id }) {
+    const draft = await actions.draft({ id });
+    return draft && actions.saveDraft({ draft: { ...draft, id: crypto.randomUUID(), at: null } });
   },
 
   async people({ people }) {
@@ -186,7 +231,66 @@ Object.assign(actions, {
   },
 });
 
+// Only Enough's own password page may use these, never code in an Instagram tab.
+const lockActions = {
+  async setPassword({ password }) {
+    if (typeof password !== 'string' || password.length < 8 || await lockState() !== 'none') return null;
+    await capture();
+    const { accounts } = await load();
+    const salt = b64(crypto.getRandomValues(new Uint8Array(16))), key = await derive(password, salt);
+    for (const a of Object.values(accounts)) a.cookies = await encrypt(a.cookies, key);
+    await chrome.storage.session.set({ key });
+    await chrome.storage.local.set({ accounts, lock: { salt, check: await encrypt('ok', key) } }); // together, so logins are never sealed without a lock to open them
+    return publicState();
+  },
+
+  async unlock({ password }) {
+    const { lock } = await chrome.storage.local.get('lock');
+    if (!lock) return publicState();
+    const key = await derive(String(password), lock.salt);
+    try { await decrypt(lock.check, key); } catch { return { ...(await publicState()), wrong: true }; }
+    await chrome.storage.session.set({ key });
+    return capture();
+  },
+
+  async lock() {
+    await capture();
+    await chrome.storage.session.remove('key');
+    return publicState();
+  },
+
+  async removePassword() {
+    if (await lockState() !== 'open') return null;
+    await capture();
+    const { accounts } = await load();
+    for (const a of Object.values(accounts)) a.cookies = await unseal(a.cookies);
+    await chrome.storage.local.set({ accounts, lock: null });
+    await chrome.storage.session.remove('key');
+    return publicState();
+  },
+
+  // For a forgotten password. The sealed logins can't be read again, so each account logs in once more.
+  async forgetLogins() {
+    const { accounts } = await load();
+    for (const a of Object.values(accounts)) Object.assign(a, { cookies: [], expired: true });
+    await chrome.storage.local.set({ accounts, lock: null });
+    await chrome.storage.local.remove('unfinished');
+    await chrome.storage.session.remove('key');
+    return capture();
+  },
+};
+
+// The number on the toolbar button: planned posts whose time has come.
+async function badge() {
+  const { drafts = {} } = await chrome.storage.local.get('drafts');
+  const due = Object.values(drafts).filter(d => d.at && d.at <= Date.now()).length;
+  await chrome.action.setBadgeText({ text: due ? String(due) : '' });
+}
+chrome.action.setBadgeBackgroundColor({ color: '#e5341d' });
+badge();
+
 chrome.alarms.onAlarm.addListener(async ({ name }) => {
+  await badge();
   const draft = (await chrome.storage.local.get('drafts')).drafts?.[name.slice(6)];
   if (!draft) return;
   const owner = (await load()).accounts[draft.account]?.name;
@@ -202,8 +306,10 @@ chrome.notifications.onClicked.addListener(name => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (!Object.hasOwn(actions, message.do)) return;
-  run(() => actions[message.do](message)).then(reply, error => { console.error(error); reply(null); });
+  const own = sender.url?.startsWith(chrome.runtime.getURL('lock.html'));
+  const action = Object.hasOwn(actions, message.do) ? actions[message.do] : own && Object.hasOwn(lockActions, message.do) ? lockActions[message.do] : null;
+  if (!action) return;
+  run(() => action(message)).then(state => { reply(state); if (own) tellTabs(state); }, error => { console.error(error); reply(null); });
   return true;
 });
 
@@ -212,10 +318,10 @@ let timer;
 chrome.cookies.onChanged.addListener(({ cookie }) => {
   if (!cookie.domain.endsWith('instagram.com') || DEVICE.has(cookie.name)) return;
   clearTimeout(timer);
-  timer = setTimeout(async () => {
-    const state = await run(capture);
-    for (const tab of await instagramTabs()) chrome.tabs.sendMessage(tab.id, state).catch(() => {});
-  }, 500);
+  timer = setTimeout(async () => tellTabs(await run(capture)), 500);
 });
+async function tellTabs(state) {
+  if (state) for (const tab of await instagramTabs()) chrome.tabs.sendMessage(tab.id, state).catch(() => {});
+}
 
 chrome.action.onClicked.addListener(() => chrome.tabs.create({ url: HOME }));

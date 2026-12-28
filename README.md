@@ -8,8 +8,9 @@ A Chrome extension for people who want to post on Instagram but not spend the ev
 
 - **Blocks** the home feed, Explore, Reels, and other people's profiles, posts and stories.
 - **Favourites** still get through: Instagram's own Favourites feed, without stories, ads or suggestions.
-- **Post** from a proper composer: crop, reorder, reuse saved text, keep drafts, set reminders. Enough hands the files and caption to Instagram's upload window. You press Share, and confirm which account it goes out from.
+- **Post** from a proper composer: crop, reorder, reuse saved text, keep and duplicate drafts, set reminders. The toolbar button shows how many planned posts are due. Enough hands the files and caption to Instagram's upload window. You press Share, and confirm which account it goes out from.
 - **Switch accounts** in one click. Each login is remembered on your computer. A post or draft stays with the account it was started on.
+- **Password** for saved logins, if you want one. They're encrypted on your computer and lock when Chrome closes.
 - **Daily limit** for Favourites, if you want one. When the minutes run out, they're gone until tomorrow.
 - **Trending** as text: captions, hashtags and audio from Explore, with no pictures. Where Chrome's on-device summariser is available, it can write a short summary. Keep your own list of topics.
 - **People** you add are hidden from Favourites, trends, comments, notifications and chats. Block and Restrict open Instagram's own menu, and you confirm there.
@@ -28,7 +29,9 @@ Needs Chrome 116 or later, and Instagram set to English.
 
 No server, no analytics, no accounts. Everything stays in Chrome's storage on your computer.
 
-To switch accounts, Enough saves each account's Instagram login cookies there. They are not encrypted, so anyone with access to your computer account could copy them. Don't use it on a shared computer.
+To switch accounts, Enough saves each account's Instagram login cookies there. Unless you set a password they are not encrypted, so anyone with access to your computer account could copy them. With one, they're sealed with AES-GCM and a key made from your password (PBKDF2), and need it again each time Chrome restarts. There is no way to recover a forgotten password: you log in to each account again.
+
+The password covers Enough's saved copies. It can't cover the account you're logged in to right now, which Chrome keeps itself, and traces of copies saved before you set it may stay on disk for a while. Don't use Enough on a shared computer.
 
 Enough makes no Instagram requests of its own. It reads what the pages you open have already loaded.
 
@@ -49,7 +52,6 @@ Enough makes no Instagram requests of its own. It reads what the pages you open 
 
 Issues and pull requests are welcome. Good places to start:
 
-- Password encryption for saved logins, as an option
 - Languages other than English: look for `shortcut:` comments in the code
 - Firefox support
 
@@ -60,7 +62,7 @@ If you bring in code from elsewhere, say where it came from and check that its l
 Plain JavaScript, no build step. The tests run the extension in Chromium against a fake Instagram (`test/setup.mjs`):
 
 ```
-cd test && npm install playwright && npx playwright install chromium && node test.mjs && node features.mjs
+cd test && npm install playwright && npx playwright install chromium && node test.mjs && node features.mjs && node lock.mjs
 ```
 
 It also needs `openssl`, and Python with Pillow for the test images.

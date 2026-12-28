@@ -286,7 +286,7 @@ const chooser = () => el('section', { className: 'chooser', ariaLabel: 'Accounts
   ...state.accounts.map(x => {
     const now = x.id === state.active;
     const b = el('button', { onclick: () => pick(x), ariaLabel: now ? `${label(x)}, current account` : x.expired ? `Log in to ${label(x)} again` : `Use ${label(x)}` },
-      avatar(x), el('span', { textContent: label(x) }), el('small', { textContent: now ? 'Using now' : x.expired ? 'Log in again' : 'Switch' }));
+      avatar(x), el('span', { textContent: label(x) }), el('small', { textContent: now ? 'Using now' : x.expired ? 'Log in again' : state.lock === 'locked' ? 'Locked' : 'Switch' }));
     if (now) b.setAttribute('aria-current', 'true');
     return el('div', {}, b, !now && el('button', { className: 'forget', textContent: 'Forget', ariaLabel: `Forget ${label(x)}`, onclick: async () => {
       if (confirm(`Forget ${label(x)}? Its saved login is removed from this browser.`)) update(await ask({ do: 'forget', id: x.id }));
@@ -295,6 +295,7 @@ const chooser = () => el('section', { className: 'chooser', ariaLabel: 'Accounts
   state.active && el('div', {}, el('button', { onclick: add }, el('i', { className: 'plus', textContent: '+' }), el('span', { textContent: 'Add account' })))));
 
 async function change(message) {
+  if (state.lock === 'locked') return ask({ do: 'openLock' });
   if (document.querySelector('[role=dialog]') && !blocked && !confirm('Switch account? Anything unfinished in this tab will be lost.')) return;
   update(await ask(message));
 }
@@ -304,7 +305,7 @@ const add = () => change({ do: 'add' });
 function render() {
   if (!state) return;
   const a = account();
-  const notice = note || (wantsFavourites() && timeUp() && 'That’s enough Favourites for today. They’re back tomorrow.');
+  const notice = note || (state.stuck && 'An account switch was interrupted. Unlock your saved logins to finish undoing it.') || (wantsFavourites() && timeUp() && 'That’s enough Favourites for today. They’re back tomorrow.');
   const message = notice && el('div', { className: 'note', role: 'status', textContent: notice });
   if (posting?.confirm) {
     const yes = el('button', { className: 'main', textContent: `Post as ${label(a)}`, onclick: posting.confirm.yes });
@@ -366,7 +367,7 @@ function render() {
         el('button', { textContent: 'People to hide or block', onclick: openPeople }),
         ...[[`/${a.name}/`, 'My profile'], ['/accounts/edit/', 'Edit profile'], ['/your_activity/photos_and_videos/posts/', 'Manage posts'],
           ['/archive/stories/', 'Story archive'], ['/direct/inbox/', 'Messages'], ['/ad_tools/', 'Dashboard'],
-        ].map(([href, textContent]) => el('a', { href, textContent }))), limitPicker(), backupButtons()))));
+        ].map(([href, textContent]) => el('a', { href, textContent }))), limitPicker(), lockButton(), backupButtons()))));
   if (a?.name) {
     panel.ondragover = e => e.preventDefault();
     panel.ondrop = e => { e.preventDefault(); if (e.dataTransfer.files.length) openComposer().addFiles([...e.dataTransfer.files]); };
@@ -380,6 +381,11 @@ function limitPicker() {
   return el('section', {}, el('h2', { textContent: 'Favourites time limit' }), select);
 }
 
+function lockButton() {
+  const text = { none: 'Protect them with a password', locked: 'Unlock to switch accounts', open: 'Password settings' }[state.lock];
+  return el('section', {}, el('h2', { textContent: 'Saved logins' }), el('div', { className: 'links' }, el('button', { textContent: text, onclick: () => ask({ do: 'openLock' }) })));
+}
+
 function draftList() {
   const day = at => new Date(at).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   const sorted = drafts.filter(d => !d.account || d.account === state.active).sort((x, y) => (x.at || Infinity) - (y.at || Infinity) || y.updated - x.updated);
@@ -388,6 +394,7 @@ function draftList() {
       el('button', { className: 'pick', onclick: () => openDraft(d.id) },
         d.thumb ? el('img', { src: d.thumb, alt: '' }) : el('i', { className: 'blank', textContent: 'Aa' }),
         el('span', {}, d.caption.trim().split('\n')[0] || 'No caption yet', el('small', { className: d.at && d.at < Date.now() ? 'due' : '', textContent: d.at ? (d.at < Date.now() ? 'Ready to post, planned for ' : 'Reminder ') + day(d.at) : 'No date' }))),
+      el('button', { className: 'forget', textContent: 'Duplicate', ariaLabel: 'Duplicate draft', onclick: async () => { if (!await ask({ do: 'duplicateDraft', id: d.id })) note = 'The draft couldn’t be duplicated.'; refreshDrafts(); } }),
       el('button', { className: 'forget', textContent: 'Delete', ariaLabel: 'Delete draft', onclick: async () => { if (confirm('Delete this draft?')) { await ask({ do: 'deleteDraft', id: d.id }); refreshDrafts(); } } })))
       : [el('p', { className: 'hint', textContent: 'Drafts and planned posts show up here. Drop a photo anywhere to start one.' })]));
 }
