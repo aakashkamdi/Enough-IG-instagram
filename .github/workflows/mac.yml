@@ -48,6 +48,10 @@ jobs:
       # People can check that the app was built here, from this code.
       - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
         with: { subject-path: Enough-mac.zip }
+      # Homebrew needs a file that never changes, so each version is published once and then left alone.
+      - run: |
+          v=v$(unzip -p Enough-mac.zip Enough.app/Contents/Resources/extension/manifest.json | jq -er .version)
+          gh release view "$v" || gh release create "$v" Enough-mac.zip --target "$GITHUB_SHA" --title "Enough for Mac ${v#v}" --notes "For Macs with Apple silicon, on macOS 15.4 or later. It is not signed by Apple, so allow it under System Settings, Privacy & Security, the first time you open it."
       - run: |
           gh release view mac-preview || gh release create mac-preview --prerelease --target "$GITHUB_SHA" --title "Enough for Mac (preview)" --notes "$NOTES"
           gh release edit mac-preview --notes "$NOTES"
