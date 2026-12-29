@@ -46,7 +46,13 @@ Enough doesn't unlock Instagram's paid features. If you subscribe, whatever Inst
 
 ### Mac app (preview)
 
-[Download it](https://github.com/aakashkamdi/Enough-IG-instagram/releases/download/mac-preview/Enough-mac.zip), or build it with `mac/build.sh` (needs Xcode 16.3 or later). It is the same extension inside a small WebKit app, for Macs with Apple silicon on macOS 15.4 or later. It isn't signed by Apple, so the first time, open it, close the warning, and click Open Anyway in System Settings under Privacy & Security.
+With [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask aakashkamdi/tap/enough
+```
+
+Or [download it](https://github.com/aakashkamdi/Enough-IG-instagram/releases/download/mac-preview/Enough-mac.zip), or build it with `mac/build.sh` (needs Xcode 16.3 or later). It is the same extension inside a small WebKit app, for Macs with Apple silicon on macOS 15.4 or later. It isn't signed by Apple, so the first time, open it, close the warning, and click Open Anyway in System Settings under Privacy & Security.
 
 macOS shows the reminders, even when Enough is closed. Drafts and logins aren't shared with Chrome. Use a backup file to move drafts.
 
