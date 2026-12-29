@@ -25,6 +25,8 @@ Mockups using Enough's real screens, with made-up accounts.
 - **Trending** as text: captions, hashtags and audio from Explore, with no pictures. Where Chrome's on-device summariser is available, it can write a short summary. Keep your own list of topics.
 - **People** you add are hidden from Favourites, trends, comments, notifications and chats. Block and Restrict open Instagram's own menu, and you confirm there.
 - **Grow**: which formats, times and hashtags do best for you, your followers over time, and ideas for the next post. It learns on your computer from the likes and comments Instagram sends when you open your own profile, and makes no claim until there are enough posts. Where Chrome's on-device AI is available, it can write ideas from your own captions.
+- **Your week**: a posting goal, how many weeks in a row you've met it, and two weeks of posted and planned days. Keep a list of ideas next to it.
+- **Captions**: where Chrome's on-device AI is available, it can suggest three from your photo, in the tone of your own posts. You pick and edit.
 - **Grid preview**: your drafts on top of your profile's pictures, in the order you planned them.
 - **Who follows you back**, read on your computer from the data export Instagram gives you. It never opens or scrolls your follower list. The names of your followers are kept on your computer, so next time it can show who left.
 - **Back up** drafts, saved text, topics and hidden people to a file, and restore them on another computer. Logins are never in the file.
@@ -95,7 +97,7 @@ If you bring in code from elsewhere, say where it came from and check that its l
 Plain JavaScript, no build step. The tests run the extension in Chromium against a fake Instagram (`test/setup.mjs`):
 
 ```
-cd test && npm install playwright && npx playwright install chromium && node test.mjs && node features.mjs && node lock.mjs
+cd test && npm install playwright && npx playwright install chromium && node test.mjs && node features.mjs && node grow.mjs && node lock.mjs
 ```
 
 They also need `openssl`, and Python with Pillow for the test images.

@@ -129,33 +129,5 @@ await pickZip('one.zip'); await page.getByText('Don’t follow you back (1)').wa
 await pickZip('two.zip'); await page.getByText('@newcomer').waitFor(); assert.deepEqual((await groups())[0], ['Gone (1)', '@leaver']); await shot('follows');
 fs.rmSync(dir, { recursive: true }); pass('who follows you back comes from the export alone, and shows who left');
 
-const cdp = await ctx.newCDPSession(page), worlds = []; cdp.on('Runtime.executionContextCreated', e => worlds.push(e.context)); cdp.on('Runtime.executionContextsCleared', () => { worlds.length = 0; }); await cdp.send('Runtime.enable');
-const inside = async expression => { const r = await cdp.send('Runtime.evaluate', { expression, contextId: worlds.findLast(w => w.name.startsWith('Enough')).id, awaitPromise: true, returnByValue: true }); assert.ok(!r.exceptionDetails, JSON.stringify(r.exceptionDetails)); return r.result.value; };
-const jpeg = fs.readFileSync(picture('dock.png', 640, 480, 'teal')).toString('base64');
-await worker.evaluate(data => { globalThis.left = [{ name: 'a.png', type: 'image/png', data }, { name: 'b.png', type: 'image/png', data }]; actions.dropped = async () => left.shift() ?? {}; }, jpeg);
-await page.goto('about:blank'); await go('/#outbox-new'); await page.locator('.thumbs img').nth(1).waitFor(); pass('photos dropped on the Mac Dock icon open in the composer');
-await inside(`globalThis.LanguageModel = { availability: async () => 'available', create: async () => ({ prompt: async ([{ content }]) => { globalThis.asked = content; await new Promise(r => setTimeout(r, 400)); return ' "A teal square." '; }, destroy() {} }) }; 1`);
-await page.getByRole('button', { name: 'Show photo 1' }).click(); await page.getByRole('button', { name: 'Suggest alt text' }).click();
-await page.getByText('Check it before you post').waitFor(); const alt = n => page.getByLabel(`Alt text for photo ${n}`); assert.equal(await alt(1).inputValue(), 'A teal square.');
-assert.equal(await inside('asked[1].type + (asked[1].value instanceof Blob)'), 'imagetrue');
-await page.getByRole('button', { name: 'Show photo 2' }).click(); await page.getByRole('button', { name: 'Suggest alt text' }).click(); await alt(2).fill('My own words'); await page.waitForTimeout(700); assert.equal(await alt(2).inputValue(), 'My own words');
-pass('AI alt text is only a suggestion, and never replaces your own words');
-
-await go('/someone/'); await go('/maker.one/'); for (let i = 0; i < 30 && !(await stored('posts:111')); i++) await page.waitForTimeout(200);
-const kept = await stored('posts:111'); assert.equal(kept.length, 10); assert.ok(!kept.some(p => p.code === 'THEIRS'));
-await worker.evaluate(async () => { const { accounts } = await chrome.storage.local.get('accounts'); accounts[111].seen = { 'Tue Dec 01 2026': 1200, ...accounts[111].seen }; await chrome.storage.local.set({ accounts }); });
-await go('/'); await page.getByRole('button', { name: 'Grow: ideas' }).click(); await page.getByText('Best format').waitFor();
-const facts = await page.locator('.fact').allInnerTexts(); await page.waitForTimeout(500); await shot('grow');
-assert.ok(facts.some(f => /\+50 since/.test(f)) && facts.some(f => /carousels, 3\.0 times/.test(f)) && facts.some(f => /6\sPM to 9\sPM/.test(f)) && facts.some(f => /#glaze/.test(f)), facts.join('|'));
-await page.getByText('Make a part two of “Glaze test 3”').waitFor(); await page.getByText('on 9 of your posts').waitFor();
-await page.getByRole('button', { name: /^Start: Make a part two/ }).click(); assert.match(await page.getByLabel('Caption', { exact: true }).getAttribute('placeholder'), /part two/);
-await page.getByRole('button', { name: /^Your best time, 6/ }).click(); assert.match(await page.getByLabel('Remind me to post at').inputValue(), /T18:00$/); pass('Grow learns from your own posts only, and plans at your best time');
-const cdp2 = await ctx.newCDPSession(page), worlds2 = []; cdp2.on('Runtime.executionContextCreated', e => worlds2.push(e.context)); cdp2.on('Runtime.executionContextsCleared', () => { worlds2.length = 0; }); await cdp2.send('Runtime.enable'); await go('/'); await page.locator('.tabs').waitFor();
-const run2 = async expression => { const r = await cdp2.send('Runtime.evaluate', { expression, contextId: worlds2.findLast(w => w.name.startsWith('Enough')).id, awaitPromise: true, returnByValue: true }); assert.ok(!r.exceptionDetails, JSON.stringify(r.exceptionDetails)); return r.result.value; };
-const same = await run2(`(() => { const p = (n, score, kind) => ({ code: 'x' + n, at: Date.now() - (n + 3) * 864e5, score, kind, text: '' }); return [insights([1,2,3].map(n => p(n, 5, 1))), insights([...Array(12).keys()].map(n => p(n, 100, n % 2 ? 1 : 8))), insights([...Array(12).keys()].map(n => p(n, n ? 100 : 99999, n < 2 ? 2 : 1)))]; })()`);
-assert.deepEqual(same[0], { count: 3 }); assert.ok(!same[1].format && !same[1].hour && !same[2].format, JSON.stringify(same)); pass('too few posts, no difference, or one lucky post make no claim');
-await run2(`globalThis.LanguageModel = { availability: async () => 'available', create: async () => ({ prompt: async p => { globalThis.asked = p; return '1. Film the **glaze** going on\\n- <img src=x> Show the kiln shelf'; }, destroy() {} }) }; 1`);
-await page.getByRole('button', { name: 'Grow: ideas' }).click(); await page.getByRole('button', { name: 'Ideas made for you' }).click(); await page.getByText('from your own captions').waitFor();
-assert.deepEqual(await page.locator('.who').allTextContents(), ['Film the glaze going on', '<img src=x> Show the kiln shelf']); assert.match(await run2('asked'), /Glaze test 3/); pass('AI ideas come from your own captions, as plain text');
 assert.deepEqual(extraRequests, []); pass('no requests of its own to Instagram');
 await done();

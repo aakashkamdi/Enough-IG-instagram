@@ -177,8 +177,8 @@ Object.assign(actions, {
   },
 
   async library() {
-    const { drafts = {}, templates = [] } = await chrome.storage.local.get(['drafts', 'templates']);
-    return { drafts: Object.values(drafts), templates };
+    const { drafts = {}, templates = [], ideas = [] } = await chrome.storage.local.get(['drafts', 'templates', 'ideas']);
+    return { drafts: Object.values(drafts), templates, ideas };
   },
 
   async draft({ id }) {
@@ -289,6 +289,18 @@ Object.assign(actions, {
   async templates({ templates }) {
     await chrome.storage.local.set({ templates });
     return { templates };
+  },
+
+  async ideas({ ideas }) {
+    await chrome.storage.local.set({ ideas });
+    return { ideas };
+  },
+
+  // Posts a week you aim for. 0 means no goal.
+  async goal({ id, goal }) {
+    const { accounts } = await load();
+    if (accounts[id]) { accounts[id].goal = goal; await chrome.storage.local.set({ accounts }); }
+    return publicState();
   },
 });
 

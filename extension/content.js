@@ -344,6 +344,12 @@ sheet.replaceSync(`
   .facts { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
   .fact { padding:12px 14px; border-radius:12px; background:var(--fill); font-size:16px; font-weight:600; overflow-wrap:anywhere; }
 
+  .days { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; margin-top:12px; }
+  .day { box-sizing:border-box; display:block; min-width:0; min-height:64px; padding:6px 0; border:0; border-radius:10px; background:none; color:inherit; font:inherit; text-align:center; }
+  .day small { display:block; font-size:11px; overflow:hidden; } .day b { display:block; font-size:16px; line-height:1.4; }
+  .day[data-what] { background:var(--fill); } button.day { cursor:pointer; }
+  .day[aria-current] { outline:1px solid currentColor; }
+
   /* trends */
   .topic { margin-top:32px; }
   .topic ol { list-style:none; margin:0; padding:0; }

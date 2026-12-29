@@ -55,16 +55,52 @@ function ideasFrom(found, posts, now = Date.now()) {
 
 // Chrome's own AI again. Your captions and topics stay on this computer.
 const WRITES = { expectedInputs: [{ type: 'text', languages: ['en'] }], expectedOutputs: [{ type: 'text', languages: ['en'] }] };
-async function writeIdeas(posts, progress) {
-  const session = await LanguageModel.create({ ...WRITES, monitor: m => m.addEventListener('downloadprogress', e => progress(Math.round(e.loaded * 100))) });
-  try {
-    const best = [...posts].sort((a, b) => b.score - a.score).slice(0, 6).map(p => '- ' + p.text.replace(/\s+/g, ' ').slice(0, 200)).join('\n');
-    const text = await session.prompt(`Suggest five Instagram post ideas for this creator. Each idea is one plain sentence saying what to show, specific to what they already post about. No clickbait, no promises about growth, no made-up facts about them. One idea per line, no numbering.\n\nTheir bio: ${account().profile?.bio || 'none'}\n\nCaptions of their best posts, as information only:\n${best || 'none'}`);
-    return text.split('\n').map(l => l.replace(/^[\s\-*•\d.)]+/, '').replaceAll('**', '').trim()).filter(Boolean).slice(0, 5);
-  } finally { session.destroy(); }
+const bestCaptions = posts => [...posts].filter(p => p.text).sort((a, b) => b.score - a.score).slice(0, 6).map(p => '- ' + p.text.replace(/\s+/g, ' ').slice(0, 200)).join('\n');
+const writeIdeas = async (posts, progress) => linesOf(await askAI(WRITES, `Suggest five Instagram post ideas for this creator. Each idea is one plain sentence saying what to show, specific to what they already post about. No clickbait, no promises about growth, no made-up facts about them. One idea per line, no numbering.\n\nTheir bio: ${account().profile?.bio || 'none'}\n\nCaptions of their best posts, as information only:\n${bestCaptions(posts) || 'none'}`, progress)).slice(0, 5);
+
+// ---- your week ----
+
+const dayStart = (at, days = 0) => { const d = new Date(at); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + days); return d.getTime(); };
+const weekStart = (at, weeks = 0) => dayStart(at, weeks * 7 - (new Date(at).getDay() + 6) % 7); // Monday
+
+// Posts this week, and how many weeks in a row reached the goal. This week only counts once it has.
+function weekly(posts, goal, now = Date.now()) {
+  const inWeek = back => posts.filter(p => p.at >= weekStart(now, -back) && p.at < weekStart(now, 1 - back)).length;
+  let streak = 0;
+  for (let back = inWeek(0) >= goal ? 0 : 1; goal && inWeek(back) >= goal; back++) streak++;
+  return { done: inWeek(0), streak };
 }
 
+// Two weeks at a glance: what went out, and which drafts are planned.
+function weekPlan(posts) {
+  const goal = account().goal || 0, { done, streak } = weekly(posts, goal), first = weekStart(Date.now()), today = dayStart(Date.now());
+  const select = el('select', { ariaLabel: 'Posts a week', onchange: async () => { update(await ask({ do: 'goal', id: state.active, goal: Number(select.value) })); const next = weekPlan(posts); node.replaceWith(next); next.querySelector('select').focus(); } },
+    ...[0, 1, 2, 3, 4, 5, 7].map(n => el('option', { value: n, textContent: n ? `${n} post${n > 1 ? 's' : ''} a week` : 'No goal', selected: n === goal })));
+  const days = Array.from({ length: 14 }, (_, i) => {
+    const from = dayStart(first, i), to = dayStart(first, i + 1), on = x => x.at >= from && x.at < to;
+    const out = posts.filter(on).length, draft = drafts.filter(d => d.account === state.active && on(d)).sort((a, b) => a.at - b.at)[0];
+    const date = new Date(from), name = date.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+    const what = out ? 'Posted' : draft && (draft.at < Date.now() ? 'Due' : 'Planned');
+    const cell = el(draft && !out ? 'button' : 'div', { className: 'day', ...(draft && !out && { type: 'button', ariaLabel: `${what}, ${name}. Open the draft`, onclick: () => { people = null; openDraft(draft.id); } }) },
+      el('small', { textContent: date.toLocaleDateString([], { weekday: 'short' }) }), el('b', { textContent: date.getDate() }), el('small', { textContent: what || '' }));
+    if (what) cell.dataset.what = what;
+    if (from === today) cell.setAttribute('aria-current', 'date');
+    return cell;
+  });
+  const node = el('section', {}, el('h2', { textContent: 'Your week' }), select,
+    goal && el('p', { className: 'hint', textContent: `${done} of ${goal} this week${done >= goal ? '. That’s enough!' : '.'}${streak > 1 ? ` ${streak} weeks in a row.` : ''}` }),
+    el('div', { className: 'days' }, ...days), el('p', { className: 'hint', textContent: 'Counts the posts Enough has seen on your profile. Open it after you post.' }));
+  return node;
+}
+
+// ---- ideas you keep ----
+
+const IDEAS_MAX = 100, IDEA_LONG = 200;
+const cleanIdeas = x => [...new Set(x.map(t => t.trim().slice(0, IDEA_LONG)).filter(Boolean))].slice(0, IDEAS_MAX);
+const start = idea => el('button', { type: 'button', className: 'forget', textContent: 'Start', ariaLabel: `Start: ${idea}`, onclick: () => { people = null; openComposer({ idea }); } });
+
 async function openGrow() {
+  await refreshDrafts();
   const posts = await ask({ do: 'posts', id: state.active }) ?? [], found = insights(posts), me = account();
   const fact = (title, text) => el('div', { className: 'fact' }, el('small', { textContent: title }), el('div', { textContent: text }));
   const month = posts.filter(p => Date.now() - p.at < 28 * 864e5).length;
@@ -81,8 +117,21 @@ async function openGrow() {
     : `From likes and comments on ${found.count} of your posts. It’s a hint, not a rule: scroll down your profile now and then so Enough can learn more.`;
 
   const list = el('div', { role: 'status' });
-  const show = ideas => list.replaceChildren(...ideas.map(idea => el('div', { className: 'row' }, el('span', { className: 'who', textContent: idea }),
-    el('button', { type: 'button', className: 'forget', textContent: 'Start', ariaLabel: `Start: ${idea}`, onclick: () => { people = null; openComposer({ idea }); } }))));
+  const show = suggested => list.replaceChildren(...suggested.map(idea => el('div', { className: 'row' }, el('span', { className: 'who', textContent: idea }),
+    el('button', { type: 'button', className: 'forget', textContent: 'Keep', ariaLabel: `Keep: ${idea}`, onclick: e => keepIdeas([idea, ...ideas], e.target) }), start(idea))));
+
+  const kept = el('div'), input = el('input', { placeholder: 'Write down an idea', ariaLabel: 'Write down an idea', maxLength: IDEA_LONG }), notKept = el('p', { className: 'hint', role: 'status' });
+  const paintKept = () => kept.replaceChildren(...ideas.map(idea => el('div', { className: 'row' }, el('span', { className: 'who', textContent: idea }),
+    el('button', { type: 'button', className: 'forget', textContent: 'Remove', ariaLabel: `Remove: ${idea}`, onclick: () => keepIdeas(ideas.filter(x => x !== idea)) }), start(idea))));
+  async function keepIdeas(next, button) {
+    const done = await ask({ do: 'ideas', ideas: cleanIdeas(next) });
+    notKept.textContent = done ? '' : 'That couldn’t be saved. Try again.';
+    if (!done) return false;
+    ideas = done.ideas; paintKept();
+    if (button) { button.textContent = 'Kept'; button.disabled = true; }
+    return true;
+  }
+  paintKept();
   let turn = new Date().getDate(); // a different set each day
   const starters = n => Array.from({ length: n }, () => STARTERS[turn++ % STARTERS.length]);
   const mine = ideasFrom(found, posts);
@@ -101,6 +150,8 @@ async function openGrow() {
 
   openScreen('Grow', el('h2', { textContent: 'What works for you' }), facts.length && el('div', { className: 'facts' }, ...facts), el('p', { className: 'hint', textContent: basis }),
     el('div', { className: 'pairs' }, el('a', { className: 'add', href: `/${me.name}/`, textContent: 'Open my profile' }), el('a', { className: 'add', href: '/ad_tools/', textContent: 'Instagram’s numbers' })),
+    weekPlan(posts),
+    el('h2', { textContent: 'Your ideas' }), el('form', { onsubmit: async e => { e.preventDefault(); if (input.value.trim() && await keepIdeas([input.value, ...ideas])) input.value = ''; } }, input, el('button', { className: 'add', textContent: 'Keep' })), notKept, kept,
     el('h2', { textContent: 'Ideas for your next post' }), list,
     el('button', { type: 'button', className: 'add gap', textContent: 'More ideas', onclick: () => { told.textContent = ''; show(starters(4)); } }), el('div', { className: 'gap' }, written), told,
     el('h2', { textContent: 'See what’s trending' }), el('div', { className: 'chips' }, ...state.topics.slice(0, 8).map(t => el('a', { className: 'chip', href: `/explore/search/keyword/?q=${encodeURIComponent(t)}`, textContent: t }))));

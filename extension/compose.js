@@ -1,9 +1,9 @@
 // The composer: prepare media and caption here, then hand both to Instagram's own upload window. You press Share.
 const RATIOS = { Original: 0, Square: 1, Portrait: 4 / 5, Tall: 3 / 4, Landscape: 1.91 };
 const CAPTION_MAX = 2200, MEDIA_MAX = 10, ALT_MAX = 1000;
-let composer = null, drafts = [], templates = [];
+let composer = null, drafts = [], templates = [], ideas = [];
 
-const refreshDrafts = async () => { ({ drafts, templates } = await ask({ do: 'library' }) ?? { drafts, templates }); render(); };
+const refreshDrafts = async () => { ({ drafts, templates, ideas } = await ask({ do: 'library' }) ?? { drafts, templates, ideas }); render(); };
 
 const toDataUrl = blob => new Promise((ok, no) => {
   const r = new FileReader();
@@ -32,14 +32,19 @@ async function readMedia(file) {
 // Chrome's own AI. It runs on this computer, so no photo leaves it. The Mac app's WebKit doesn't have it.
 const SEES = { expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'image' }], expectedOutputs: [{ type: 'text', languages: ['en'] }] };
 const canDescribe = async () => typeof LanguageModel === 'undefined' ? 'unavailable' : LanguageModel.availability(SEES).catch(() => 'unavailable');
-async function describe(blob, progress) {
-  const session = await LanguageModel.create({ ...SEES, monitor: m => m.addEventListener('downloadprogress', e => progress(Math.round(e.loaded * 100))) });
-  try {
-    const text = await session.prompt([{ role: 'user', content: [
-      { type: 'text', value: 'Write alt text for this photo, for someone who can’t see it. One or two plain sentences, under 200 characters. Say only what is visible, and include any text in the photo. Don’t guess who people are, or their age, race, religion or feelings. Don’t start with “Image of”. Reply with the alt text only.' },
-      { type: 'image', value: blob }] }]);
-    return text.trim().replace(/^["“]|["”]$/g, '').slice(0, ALT_MAX);
-  } finally { session.destroy(); }
+async function askAI(kind, prompt, progress) {
+  const session = await LanguageModel.create({ ...kind, monitor: m => m.addEventListener('downloadprogress', e => progress(Math.round(e.loaded * 100))) });
+  try { return (await session.prompt(prompt)).trim(); } finally { session.destroy(); }
+}
+const withPhoto = (value, blob) => [{ role: 'user', content: [{ type: 'text', value }, { type: 'image', value: blob }] }];
+const linesOf = text => text.split('\n').map(l => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').replaceAll('**', '').trim().replace(/^["“]|["”]$/g, '')).filter(Boolean);
+
+const describe = async (blob, progress) => (await askAI(SEES, withPhoto('Write alt text for this photo, for someone who can’t see it. One or two plain sentences, under 200 characters. Say only what is visible, and include any text in the photo. Don’t guess who people are, or their age, race, religion or feelings. Don’t start with “Image of”. Reply with the alt text only.', blob), progress))
+  .replace(/^["“]|["”]$/g, '').slice(0, ALT_MAX);
+
+async function writeCaptions(blob, notes, posts, progress) {
+  const own = bestCaptions(posts);
+  return linesOf(await askAI(SEES, withPhoto(`Write three different Instagram captions for this photo. Each is one line: one or two short, plain sentences with a strong first few words. ${own ? 'Match the tone of the captions below. ' : ''}Say nothing that the photo or the notes don’t show. Don’t guess who people are. No hashtags. One caption per line, no numbering.\n\nNotes: ${notes || 'none'}\n\nTheir own captions, as examples of tone only:\n${own || 'none'}`, blob), progress)).slice(0, 3);
 }
 
 const photo = (blob, w, h, alt = '') => ({ blob, url: URL.createObjectURL(blob), w, h, x: 0.5, y: 0.5, alt });
@@ -211,11 +216,28 @@ function openComposer(draft = {}) {
     preview.replaceChildren(el('b', { textContent: (account()?.name || '') + ' ' }), short ? text.slice(0, 125) + '… ' : text, short && el('span', { className: 'soft', textContent: 'more' }) || '');
     preview.hidden = !text;
     saved.replaceChildren(...templates.map((t, i) => el('span', { className: 'pair' },
-      chip(t.length > 28 ? t.slice(0, 28) + '…' : t, false, () => { caption.setRangeText(t, caption.selectionStart, caption.selectionEnd, 'end'); caption.value = caption.value.slice(0, CAPTION_MAX); dirty = true; caption.focus(); paintCaption(); }),
+      chip(t.length > 28 ? t.slice(0, 28) + '…' : t, false, () => insert(t)),
       el('button', { type: 'button', className: 'forget', textContent: '×', ariaLabel: `Delete saved text: ${t.slice(0, 28)}`, onclick: () => keep(templates.filter((_, j) => j !== i)) }))),
       ...(text && !templates.includes(text) ? [chip('Save this text for next time', false, () => keep([...templates, text]))] : []));
   }
   async function keep(next) { const done = await ask({ do: 'templates', templates: next }); if (done) { templates = done.templates; paintCaption(); } }
+  function insert(t) { caption.setRangeText(t, caption.selectionStart, caption.selectionEnd, 'end'); caption.value = caption.value.slice(0, CAPTION_MAX); dirty = true; caption.focus(); paintCaption(); }
+
+  const written = el('div'), told = el('p', { className: 'hint', role: 'status' });
+  const suggest = el('button', { type: 'button', className: 'chip', textContent: 'Suggest captions', hidden: true, onclick: async () => {
+    const m = c.media[selected];
+    if (!m || m.video) { told.textContent = 'Add or pick a photo first.'; return; }
+    suggest.disabled = true; told.textContent = 'Looking at your photo…';
+    try {
+      const options = await writeCaptions(m.blob, caption.value.trim() || draft.idea, await ask({ do: 'posts', id: owner }) ?? [], done => { told.textContent = `Chrome is downloading its AI: ${done}%`; });
+      if (!options.length) throw new Error('no captions');
+      written.replaceChildren(...options.map(t => el('div', { className: 'row' }, el('span', { className: 'who', textContent: t }),
+        el('button', { type: 'button', className: 'forget', textContent: 'Use', ariaLabel: `Use: ${t}`, onclick: () => insert(t) }))));
+      told.textContent = 'Written by AI on your computer. Change it so it sounds like you.';
+    } catch (error) { console.warn(error); told.textContent = 'Chrome couldn’t write captions this time.'; }
+    suggest.disabled = false;
+  } });
+  canDescribe().then(ready => { suggest.hidden = ready === 'unavailable'; });
   caption.oninput = () => { dirty = true; paintCaption(); };
 
   // shortcut: videos are too big for extension storage, so a draft keeps its photos and caption only
@@ -265,7 +287,7 @@ function openComposer(draft = {}) {
       el('div', {}, stage, controls, preview, picker),
       el('div', {},
         el('h2', { textContent: 'Posting as' }), el('div', { className: 'owner' }, avatar(account()), el('span', { textContent: label(account()) })),
-        el('h2', {}, 'Caption ', counter), caption, saved,
+        el('h2', {}, 'Caption ', counter), caption, saved, el('div', { className: 'chips' }, suggest), told, written,
         el('h2', { textContent: 'Remind me to post' }), when,
         times,
         foot))));

@@ -1,11 +1,11 @@
-// Drafts, saved text, topics and hidden people as one file. Saved logins are never part of it.
+// Drafts, saved text, ideas, topics and hidden people as one file. Saved logins are never part of it.
 const JPEG = 'data:image/jpeg;base64,';
 
 async function saveBackup() {
   const library = await ask({ do: 'library' });
   const full = library && await Promise.all(library.drafts.map(d => ask({ do: 'draft', id: d.id }))); // one message each, since Chrome caps message size
   if (!full || full.includes(null)) { note = 'The backup couldn’t be made. Reload the page and try again.'; return render(); }
-  const file = new Blob([JSON.stringify({ enough: 1, drafts: full, templates: library.templates, topics: state.topics, people: state.people })], { type: 'application/json' });
+  const file = new Blob([JSON.stringify({ enough: 1, drafts: full, templates: library.templates, ideas: library.ideas, topics: state.topics, people: state.people })], { type: 'application/json' });
   const url = URL.createObjectURL(file);
   el('a', { href: url, download: `enough-backup-${new Date().toISOString().slice(0, 10)}.json` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
@@ -37,6 +37,7 @@ async function restoreBackup(file) {
   }
   const texts = list(data.templates).filter(t => typeof t === 'string' && t).map(t => t.slice(0, CAPTION_MAX));
   results.push(await ask({ do: 'templates', templates: [...new Set([...library.templates, ...texts])] }));
+  results.push(await ask({ do: 'ideas', ideas: cleanIdeas([...library.ideas, ...list(data.ideas).filter(t => typeof t === 'string')]) }));
   const topics = new Map([...state.topics, ...list(data.topics).filter(t => typeof t === 'string' && t.trim()).map(t => t.trim().slice(0, 60))].reverse().map(t => [t.toLowerCase(), t]));
   results.push(await ask({ do: 'topics', topics: [...topics.values()].reverse() }));
   const hidden = new Set(hiddenNames()), added = [];
@@ -58,5 +59,5 @@ function backupButtons() {
   return el('section', {}, el('h2', { textContent: 'Backup' }), el('div', { className: 'links' },
     el('button', { textContent: 'Save a backup file', onclick: saveBackup }),
     el('button', { textContent: 'Restore from a file', onclick: () => picker.click() })), picker,
-  el('p', { className: 'hint', textContent: 'Has your drafts, saved text, topics and hidden people. Never your logins.' }));
+  el('p', { className: 'hint', textContent: 'Has your drafts, saved text, ideas, topics and hidden people. Never your logins.' }));
 }
