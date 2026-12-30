@@ -9,21 +9,21 @@ const [worker] = ctx.serviceWorkers();
 const saved = () => worker.evaluate(async () => JSON.stringify(await chrome.storage.local.get(null)));
 const session = async () => (await ctx.cookies()).find(c => c.name === 'sessionid')?.value;
 const open = async name => { const next = ctx.waitForEvent('page'); await page.getByRole('button', { name }).click(); const tab = await next; tab.on('dialog', d => d.accept()); return tab; };
-assert.match(await saved(), /tok/);
+assert.match(await saved(), /%3Atok/);
 
 let tab = await open('Protect them with a password');
 await tab.getByLabel('Password, at least 8').fill('correct horse'); await tab.getByLabel('Same password again').fill('different one'); await tab.getByRole('button', { name: 'Set password' }).click(); await tab.getByText('don’t match').waitFor();
 await tab.getByLabel('Same password again').fill('correct horse'); await tab.getByRole('button', { name: 'Set password' }).click(); await tab.getByRole('button', { name: 'Lock now' }).waitFor();
-assert.doesNotMatch(await saved(), /tok|correct horse/); pass('a password seals every saved login');
+assert.doesNotMatch(await saved(), /%3Atok|correct horse/); pass('a password seals every saved login');
 await page.getByRole('button', { name: 'Use @maker.one' }).click(); await page.getByRole('button', { name: '@maker.one, current account' }).waitFor(); assert.match(await session(), /^111/);
-assert.doesNotMatch(await saved(), /tok/); pass('switching works while unlocked, and stays sealed');
+assert.doesNotMatch(await saved(), /%3Atok/); pass('switching works while unlocked, and stays sealed');
 
 await tab.getByRole('button', { name: 'Lock now' }).click(); await tab.getByLabel('Password', { exact: true }).waitFor(); await tab.close();
 await page.getByText('Locked', { exact: true }).waitFor(); await shot('locked');
 tab = await open('Use @maker_two'); assert.match(await session(), /^111/);
 await tab.getByLabel('Password', { exact: true }).fill('wrong password'); await tab.getByRole('button', { name: 'Unlock' }).click(); await tab.getByText('That isn’t the password').waitFor();
 assert.deepEqual(await worker.evaluate(() => Object.keys(lockActions).filter(name => Object.hasOwn(actions, name))), []); // Instagram tabs can't reach these
-await worker.evaluate(() => run(capture)); assert.doesNotMatch(await saved(), /tok/); pass('locked logins cannot be used, and a wrong password is refused');
+await worker.evaluate(() => run(capture)); assert.doesNotMatch(await saved(), /%3Atok/); pass('locked logins cannot be used, and a wrong password is refused');
 
 // As if Chrome quit halfway through a switch and came back locked.
 await tab.getByLabel('Password', { exact: true }).fill('correct horse'); await tab.getByRole('button', { name: 'Unlock' }).click(); await tab.getByRole('button', { name: 'Lock now' }).waitFor();

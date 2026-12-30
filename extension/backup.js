@@ -1,25 +1,29 @@
 // Drafts, saved text, ideas, topics and hidden people as one file. Saved logins are never part of it.
 const JPEG = 'data:image/jpeg;base64,';
 
+function saveFile(text, type, name) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  el('a', { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
 async function saveBackup() {
   const library = await ask({ do: 'library' });
   const full = library && await Promise.all(library.drafts.map(d => ask({ do: 'draft', id: d.id }))); // one message each, since Chrome caps message size
   if (!full || full.includes(null)) { note = 'The backup couldn’t be made. Reload the page and try again.'; return render(); }
-  const file = new Blob([JSON.stringify({ enough: 1, drafts: full, templates: library.templates, ideas: library.ideas, topics: state.topics, people: state.people })], { type: 'application/json' });
-  const url = URL.createObjectURL(file);
-  el('a', { href: url, download: `enough-backup-${new Date().toISOString().slice(0, 10)}.json` }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  saveFile(JSON.stringify({ enough: 1, drafts: full, templates: library.templates, ideas: library.ideas, topics: state.topics, people: state.people }), 'application/json', `enough-backup-${new Date().toISOString().slice(0, 10)}.json`);
 }
 
 // The file could come from anywhere, so only known fields in the expected shape get through.
 const list = x => Array.isArray(x) ? x : [];
 const isJpeg = src => { try { return src.startsWith(JPEG) && Boolean(atob(src.slice(JPEG.length))); } catch { return false; } };
 const between = n => Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0.5;
+const cleanLook = look => look && Object.fromEntries(Object.entries(LOOKS).map(([key, [, min, max]]) => [key, Number.isFinite(look[key]) ? Math.min(max, Math.max(min, look[key])) : 1]));
 const cleanDraft = d => ({
   id: d.id, account: typeof d.account === 'string' ? d.account : null, caption: String(d.caption ?? '').slice(0, CAPTION_MAX),
   ratio: Object.hasOwn(RATIOS, d.ratio) ? d.ratio : 'Original', fit: d.fit === true, at: Number.isFinite(d.at) ? d.at : null,
   thumb: isJpeg(d.thumb) ? d.thumb : '',
-  media: list(d.media).filter(m => isJpeg(m?.src) && m.w > 0 && m.h > 0).slice(0, MEDIA_MAX).map(m => ({ src: m.src, w: +m.w, h: +m.h, x: between(m.x), y: between(m.y), alt: typeof m.alt === 'string' ? m.alt.slice(0, ALT_MAX) : '' })),
+  media: list(d.media).filter(m => isJpeg(m?.src) && m.w > 0 && m.h > 0).slice(0, MEDIA_MAX).map(m => ({ src: m.src, w: +m.w, h: +m.h, x: between(m.x), y: between(m.y), alt: typeof m.alt === 'string' ? m.alt.slice(0, ALT_MAX) : '', look: cleanLook(m.look) || undefined })),
 });
 
 // Adds what is missing and never replaces what is already here.

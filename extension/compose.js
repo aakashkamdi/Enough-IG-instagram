@@ -1,6 +1,8 @@
 // The composer: prepare media and caption here, then hand both to Instagram's own upload window. You press Share.
 const RATIOS = { Original: 0, Square: 1, Portrait: 4 / 5, Tall: 3 / 4, Landscape: 1.91 };
-const CAPTION_MAX = 2200, MEDIA_MAX = 10, ALT_MAX = 1000;
+const CAPTION_MAX = 2200, MEDIA_MAX = 10, ALT_MAX = 1000, SLIDE_MAX = 280;
+const TAGS_MAX = 5; // Instagram is bringing this in account by account, so it's a hint and never blocks
+const LOOKS = { light: ['Light', 0.5, 1.5], contrast: ['Contrast', 0.5, 1.5], colour: ['Colour', 0, 2] }; // 1 leaves the photo as it is
 let composer = null, drafts = [], templates = [], ideas = [];
 
 const refreshDrafts = async () => { ({ drafts, templates, ideas } = await ask({ do: 'library' }) ?? { drafts, templates, ideas }); render(); };
@@ -19,6 +21,46 @@ const draw = (bitmap, width, height, place) => {
   ctx.drawImage(bitmap, ...place);
   return canvas.convertToBlob({ type: 'image/jpeg', quality: 0.93 });
 };
+
+const filterOf = look => look ? `brightness(${look.light}) contrast(${look.contrast}) saturate(${look.colour})` : '';
+// The same sums as the CSS filter in the preview. WebKit, so the Mac app, has no filters on a canvas.
+function toned(bitmap, look) {
+  if (!look) return bitmap;
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height), ctx = canvas.getContext('2d');
+  ctx.drawImage(bitmap, 0, 0);
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height), d = image.data, s = look.colour;
+  const tone = Uint8ClampedArray.from({ length: 256 }, (_, v) => (Math.min(255, v * look.light) - 127.5) * look.contrast + 127.5);
+  for (let i = 0; i < d.length; i += 4) {
+    const r = tone[d[i]], g = tone[d[i + 1]], b = tone[d[i + 2]], grey = (0.213 * r + 0.715 * g + 0.072 * b) * (1 - s);
+    d[i] = grey + r * s; d[i + 1] = grey + g * s; d[i + 2] = grey + b * s;
+  }
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
+
+// Words as a picture, as large as they fit. Chinese and Japanese can break after any character.
+async function textSlide(text, ratio, dark) {
+  const w = 1080, h = Math.round(w / ratio), room = w - 200, canvas = new OffscreenCanvas(w, h), ctx = canvas.getContext('2d');
+  let size = 128, lines;
+  for (; ; size -= 4) {
+    ctx.font = `700 ${size}px -apple-system, system-ui, sans-serif`;
+    let fits = true;
+    lines = text.split('\n').flatMap(paragraph => {
+      const rows = [''];
+      for (const word of paragraph.split(/(?<=[\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/u)) {
+        if (rows.at(-1) && ctx.measureText((rows.at(-1) + word).trimEnd()).width > room) rows.push('');
+        rows[rows.length - 1] += word;
+        if (ctx.measureText(rows.at(-1).trimEnd()).width > room) fits = false;
+      }
+      return rows;
+    });
+    if (size <= 20 || (fits && lines.length * size * 1.25 <= h - 200)) break;
+  }
+  ctx.fillStyle = dark ? '#111' : '#fff'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = dark ? '#fff' : '#111'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  lines.forEach((line, i) => ctx.fillText(line.trimEnd(), w / 2, h / 2 + (i - (lines.length - 1) / 2) * size * 1.25, room));
+  return photo(await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.93 }), w, h, text);
+}
 
 // Instagram never shows more than 1440 pixels across, so shrink first. It also keeps drafts small.
 async function readMedia(file) {
@@ -47,7 +89,7 @@ async function writeCaptions(blob, notes, posts, progress) {
   return linesOf(await askAI(SEES, withPhoto(`Write three different Instagram captions for this photo. Each is one line: one or two short, plain sentences with a strong first few words. ${own ? 'Match the tone of the captions below. ' : ''}Say nothing that the photo or the notes don’t show. Don’t guess who people are. No hashtags. One caption per line, no numbering.\n\nNotes: ${notes || 'none'}\n\nTheir own captions, as examples of tone only:\n${own || 'none'}`, blob), progress)).slice(0, 3);
 }
 
-const photo = (blob, w, h, alt = '') => ({ blob, url: URL.createObjectURL(blob), w, h, x: 0.5, y: 0.5, alt });
+const photo = (blob, w, h, alt = '', look) => ({ blob, url: URL.createObjectURL(blob), w, h, x: 0.5, y: 0.5, alt, look: look && { ...look } });
 
 async function rotated(m) {
   const bitmap = await createImageBitmap(m.blob), { width: w, height: h } = bitmap;
@@ -55,19 +97,20 @@ async function rotated(m) {
   ctx.translate(h, 0);
   ctx.rotate(Math.PI / 2);
   ctx.drawImage(bitmap, 0, 0);
-  return [photo(await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.93 }), h, w, m.alt)];
+  return [photo(await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.93 }), h, w, m.alt, m.look)];
 }
 
 // One wide photo as slides that line up when you swipe.
 const slidesFor = m => Math.min(3, Math.round(m.w / m.h));
 async function sliced(m) {
   const bitmap = await createImageBitmap(m.blob), { width, height: h } = bitmap, n = slidesFor(m), w = Math.floor(width / n);
-  return Promise.all(Array.from({ length: n }, async (_, i) => photo(await draw(bitmap, w, h, [-i * w, 0, width, h]), w, h, i ? '' : m.alt)));
+  return Promise.all(Array.from({ length: n }, async (_, i) => photo(await draw(bitmap, w, h, [-i * w, 0, width, h]), w, h, i ? '' : m.alt, m.look)));
 }
 
 async function finished(m, ratio, fit) {
-  if (m.video || !ratio) return m.blob;
-  const bitmap = await createImageBitmap(m.blob), { width: w, height: h } = bitmap;
+  if (m.video || (!ratio && !m.look)) return m.blob;
+  const bitmap = toned(await createImageBitmap(m.blob), m.look), { width: w, height: h } = bitmap;
+  if (!ratio) return draw(bitmap, w, h, [0, 0, w, h]);
   const wide = w / h > ratio;
   const [cw, ch] = wide !== fit ? [h * ratio, h] : [w, w / ratio];
   return draw(bitmap, cw, ch, [(cw - w) * (fit ? 0.5 : m.x), (ch - h) * (fit ? 0.5 : m.y), w, h]);
@@ -76,7 +119,7 @@ async function finished(m, ratio, fit) {
 function openComposer(draft = {}) {
   const owner = state.active; // a post belongs to the account it was started on, and can't change hands
   const c = { id: draft.id || crypto.randomUUID(), media: draft.media || [], ratio: draft.ratio || 'Original', fit: draft.fit || false, at: draft.at || null };
-  let selected = 0, message = '', sent = false, dirty = false, busy = false;
+  let selected = 0, message = '', sent = false, dirty = false, busy = false, adjusting = false;
 
   const caption = el('textarea', { value: draft.caption || '', rows: 7, placeholder: draft.idea || 'Write a caption', ariaLabel: 'Caption', maxLength: CAPTION_MAX });
   const picker = el('input', { type: 'file', accept: 'image/*,video/mp4,video/quicktime', multiple: true, hidden: true, onchange: () => { addFiles([...picker.files]); picker.value = ''; } });
@@ -134,6 +177,7 @@ function openComposer(draft = {}) {
     if (!m) return stage.replaceChildren(el('button', { type: 'button', className: 'drop', onclick: () => picker.click() }, el('strong', { textContent: 'Add photos or a video' }), el('span', { textContent: 'Drop them anywhere, paste, or click to choose' })));
     const ratio = m.video ? 0 : RATIOS[c.ratio];
     const view = el(m.video ? 'video' : 'img', { src: m.url, className: 'shot', ...(m.video ? { controls: true, muted: true } : { alt: `Photo ${selected + 1} of ${c.media.length}`, draggable: false }) });
+    view.style.filter = filterOf(m.look);
     if (ratio) Object.assign(view.style, { aspectRatio: String(ratio), objectFit: c.fit ? 'contain' : 'cover', objectPosition: c.fit ? '' : `${m.x * 100}% ${m.y * 100}%` });
     if (ratio && !c.fit) {
       const nudge = (dx, dy) => {
@@ -151,7 +195,7 @@ function openComposer(draft = {}) {
         if (step) { e.preventDefault(); nudge(...step); }
       };
     }
-    stage.replaceChildren(view);
+    stage.replaceChildren(el('div', { className: 'mat' }, view));
   }
 
   function paint() {
@@ -159,9 +203,11 @@ function openComposer(draft = {}) {
     controls.replaceChildren(...(c.media.length ? [
       el('div', { className: 'thumbs' }, ...c.media.map((m, i) => {
         const b = el('button', { type: 'button', ariaLabel: `Show ${m.video ? 'video' : 'photo'} ${i + 1}`, onclick: () => { selected = i; paint(); } }, el(m.video ? 'video' : 'img', { src: m.url }));
+        b.firstChild.style.filter = filterOf(m.look);
         if (i === selected) b.setAttribute('aria-current', 'true');
         return b;
       }), c.media.length < MEDIA_MAX && el('button', { type: 'button', className: 'more', ariaLabel: 'Add more', textContent: '+', onclick: () => picker.click() })),
+      adjustField(),
       !c.media[selected].video && el('div', { className: 'chips' }, ...Object.keys(RATIOS).map(r => chip(r, c.ratio === r, () => { c.ratio = r; dirty = true; paint(); })),
         c.ratio !== 'Original' && chip('Add white border', c.fit, () => { c.fit = !c.fit; dirty = true; paint(); })),
       el('div', { className: 'chips' },
@@ -182,6 +228,32 @@ function openComposer(draft = {}) {
     ]));
     paintCaption();
   }
+
+  function adjustField() {
+    const m = c.media[selected];
+    if (m.video) return;
+    const set = look => {
+      m.look = Object.values(look).every(v => v === 1) ? undefined : look; dirty = true;
+      for (const shown of [stage.querySelector('.shot'), controls.querySelector('.thumbs [aria-current] img')]) shown.style.filter = filterOf(m.look);
+    };
+    const now = () => m.look || { light: 1, contrast: 1, colour: 1 };
+    return el('details', { open: adjusting, ontoggle: e => { adjusting = e.target.open; } }, el('summary', { textContent: 'Light and colour' }),
+      ...Object.entries(LOOKS).map(([key, [name, min, max]]) => el('label', { className: 'slide' }, el('span', { textContent: name }),
+        el('input', { type: 'range', min, max, step: 0.05, value: now()[key], oninput: e => set({ ...now(), [key]: Number(e.target.value) }) }))),
+      el('div', { className: 'chips' }, chip('Black and white', false, () => { set({ ...now(), colour: 0 }); paint(); }), chip('Reset', false, () => { set({ light: 1, contrast: 1, colour: 1 }); paint(); }),
+        c.media.filter(x => !x.video).length > 1 && chip('Use on every photo', false, () => { c.media.forEach(x => { if (!x.video) x.look = m.look && { ...m.look }; }); dirty = true; paint(); })));
+  }
+
+  const words = el('textarea', { rows: 3, maxLength: SLIDE_MAX, placeholder: 'A question, a tip, a list', ariaLabel: 'Text for the slide' });
+  const addSlide = async dark => {
+    if (!words.value.trim()) return words.focus();
+    if (c.media.length >= MEDIA_MAX) return say(`Only ${MEDIA_MAX} photos or videos fit in one post.`);
+    const first = c.media.find(m => !m.video); // slides in one post share a shape
+    const slide = await textSlide(words.value.trim(), RATIOS[c.ratio] || (first ? Math.min(1.91, Math.max(3 / 4, first.w / first.h)) : 4 / 5), dark);
+    c.media.push(slide); selected = c.media.length - 1; words.value = ''; dirty = true; paint(); node.scrollTo(0, 0);
+  };
+  const slideField = el('details', {}, el('summary', { textContent: 'Add a text slide' }), words,
+    el('div', { className: 'chips' }, chip('Dark on white', false, () => addSlide(false)), chip('White on dark', false, () => addSlide(true))));
 
   // For people who use a screen reader. Instagram has no alt text for videos.
   function altField() {
@@ -212,7 +284,7 @@ function openComposer(draft = {}) {
   function paintCaption() {
     const text = caption.value.trim(), short = text.length > 125;
     const tags = tagsOf(text).length;
-    counter.textContent = `${caption.value.length.toLocaleString()} of ${CAPTION_MAX.toLocaleString()}${tags ? ` · ${tags} hashtag${tags > 1 ? 's' : ''}` : ''}`;
+    counter.textContent = `${caption.value.length.toLocaleString()} of ${CAPTION_MAX.toLocaleString()}${tags ? ` · ${tags} hashtag${tags > 1 ? 's' : ''}${tags > TAGS_MAX ? `. Instagram may allow only ${TAGS_MAX}` : ''}` : ''}`;
     preview.replaceChildren(el('b', { textContent: (account()?.name || '') + ' ' }), short ? text.slice(0, 125) + '… ' : text, short && el('span', { className: 'soft', textContent: 'more' }) || '');
     preview.hidden = !text;
     saved.replaceChildren(...templates.map((t, i) => el('span', { className: 'pair' },
@@ -244,11 +316,11 @@ function openComposer(draft = {}) {
   async function save() {
     if (c.media.some(m => m.video) && !confirm('Drafts can’t keep videos. Save the photos and caption, and add the video again later?')) return false;
     const photos = c.media.filter(m => !m.video);
-    const media = await Promise.all(photos.map(async ({ blob, w, h, x, y, alt = '' }) => ({ src: await toDataUrl(blob), w, h, x, y, alt })));
+    const media = await Promise.all(photos.map(async ({ blob, w, h, x, y, alt = '', look }) => ({ src: await toDataUrl(blob), w, h, x, y, alt, look })));
     let thumb = '';
     if (photos[0]) {
       const p = photos[0], s = Math.max(270 / p.w, 360 / p.h); // 3:4, like the profile grid
-      thumb = await toDataUrl(await draw(await createImageBitmap(p.blob), 270, 360, [(270 - p.w * s) / 2, (360 - p.h * s) / 2, p.w * s, p.h * s]));
+      thumb = await toDataUrl(await draw(toned(await createImageBitmap(p.blob), p.look), 270, 360, [(270 - p.w * s) / 2, (360 - p.h * s) / 2, p.w * s, p.h * s]));
     }
     const done = await ask({ do: 'saveDraft', draft: { id: c.id, account: owner, caption: caption.value, ratio: c.ratio, fit: c.fit, at: c.at, media, thumb } });
     if (!done) { say('The draft couldn’t be saved. Try again before you close this tab.'); return false; }
@@ -284,7 +356,7 @@ function openComposer(draft = {}) {
     el('header', {}, el('h1', { textContent: 'New post' }), el('button', { type: 'button', className: 'forget', textContent: 'Close', onclick: () => { if (!dirty || confirm('Close without saving this draft?')) close(); } })),
     status,
     el('div', { className: 'cols' },
-      el('div', {}, stage, controls, preview, picker),
+      el('div', {}, stage, controls, slideField, preview, picker),
       el('div', {},
         el('h2', { textContent: 'Posting as' }), el('div', { className: 'owner' }, avatar(account()), el('span', { textContent: label(account()) })),
         el('h2', {}, 'Caption ', counter), caption, saved, el('div', { className: 'chips' }, suggest), told, written,

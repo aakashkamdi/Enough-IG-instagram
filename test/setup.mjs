@@ -37,7 +37,7 @@ const server = https.createServer({ key: fs.readFileSync(tmp + '/k'), cert: fs.r
       const i = document.createElement('input'); i.type = 'file'; i.multiple = true; d.append('upload', i); document.body.append(d);
       i.onchange = async () => {
         const f = [...i.files], b = await Promise.all(f.map(x => x.type.startsWith('image') ? createImageBitmap(x) : {}));
-        window.got = f.map((x, n) => [x.type, b[n].width, b[n].height]);
+        window.gotFiles = f; window.got = f.map((x, n) => [x.type, b[n].width, b[n].height]);
         const box = document.createElement('div'); box.contentEditable = 'true'; box.id = 'cap';
         box.onpaste = e => { e.preventDefault(); box.textContent = e.clipboardData.getData('text/plain'); };
         const s = document.createElement('button'); s.id = 'share'; s.textContent = 'Share'; s.onclick = () => { window.shared = (window.shared || 0) + 1; d.remove(); }; const acc = document.createElement('div'); acc.setAttribute('role', 'button'); acc.append(Object.assign(document.createElement('span'), { textContent: 'Accessibility' }));

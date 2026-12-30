@@ -71,6 +71,14 @@ function weekly(posts, goal, now = Date.now()) {
   return { done: inWeek(0), streak };
 }
 
+// Planned posts as a calendar file, so your phone can remind you too. Lines are folded, as the format asks.
+function calendarOf(planned, now = Date.now()) {
+  const stamp = at => new Date(at).toISOString().replace(/[-:]|\.\d+/g, ''), safe = t => t.replace(/[\\;,]/g, '\\$&').replace(/\r\n?|\n/g, '\\n');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Enough//Planned posts//EN', ...planned.flatMap(d => ['BEGIN:VEVENT', `UID:enough-${d.id}`, `DTSTAMP:${stamp(now)}`, `DTSTART:${stamp(d.at)}`, 'DURATION:PT15M',
+    `SUMMARY:${safe(`Post on Instagram: ${(d.caption || '').trim().split('\n')[0].slice(0, 60) || 'your draft'}`)}`, `DESCRIPTION:${safe(d.caption || '')}`,
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Time to post', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT']), 'END:VCALENDAR', ''].map(line => line.replace(/.{18}(?=.)/gu, '$&\r\n ')).join('\r\n');
+}
+
 // Two weeks at a glance: what went out, and which drafts are planned.
 function weekPlan(posts) {
   const goal = account().goal || 0, { done, streak } = weekly(posts, goal), first = weekStart(Date.now()), today = dayStart(Date.now());
@@ -87,9 +95,12 @@ function weekPlan(posts) {
     if (from === today) cell.setAttribute('aria-current', 'date');
     return cell;
   });
+  const planned = drafts.filter(d => d.account === state.active && d.at > Date.now());
   const node = el('section', {}, el('h2', { textContent: 'Your week' }), select,
     goal && el('p', { className: 'hint', textContent: `${done} of ${goal} this week${done >= goal ? '. That’s enough!' : '.'}${streak > 1 ? ` ${streak} weeks in a row.` : ''}` }),
-    el('div', { className: 'days' }, ...days), el('p', { className: 'hint', textContent: 'Counts the posts Enough has seen on your profile. Open it after you post.' }));
+    el('div', { className: 'days' }, ...days), el('p', { className: 'hint', textContent: 'Counts the posts Enough has seen on your profile. Open it after you post.' }),
+    planned.length && el('button', { type: 'button', className: 'add', textContent: 'Add planned posts to my calendar', onclick: () => saveFile(calendarOf(planned), 'text/calendar', 'enough-planned-posts.ics') }),
+    planned.length && el('p', { className: 'hint', textContent: 'Open the file in your calendar app. If that calendar syncs, your phone reminds you too. The captions go with it.' }));
   return node;
 }
 

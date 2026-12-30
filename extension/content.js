@@ -226,7 +226,7 @@ sheet.replaceSync(`
   /* controls */
   button, a { font-size:15px; color:inherit; cursor:pointer; text-decoration:none; }
   button { background:none; border:0; padding:0; }
-  :is(button, a, input, textarea, select, .movable):focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
+  :is(button, a, input, textarea, select, summary, .movable):focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
   :is(button, a) { transition:opacity .15s, transform .15s; -webkit-tap-highlight-color:transparent; }
   :is(button, a):active { opacity:.55; }
   :is(.main, .add, .tabs button, .tabs a, .faces button):active { transform:scale(.96); }
@@ -321,8 +321,14 @@ sheet.replaceSync(`
   .drop { width:100%; aspect-ratio:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; border-radius:16px; background:var(--fill); }
   .drop strong { font-weight:600; }
   .drop span { font-size:14px; color:var(--soft); }
-  .shot { display:block; width:100%; max-height:480px; object-fit:contain; border-radius:16px; background:#fff; }
+  .shot { display:block; width:100%; max-height:480px; object-fit:contain; border-radius:16px; }
+  .mat { border-radius:16px; background:#fff; }
   video.shot { background:#000; }
+  details { margin:14px 0; }
+  summary { font-weight:600; cursor:pointer; margin-bottom:8px; }
+  .slide { display:flex; align-items:center; gap:12px; font-size:14px; }
+  .slide span { flex:none; width:64px; }
+  .slide input { padding:0; background:none; accent-color:var(--ink); }
   .movable { cursor:grab; touch-action:none; }
   .thumbs { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 4px; }
   .thumbs button { width:52px; height:52px; border-radius:10px; overflow:hidden; opacity:.5; background:var(--fill); }
